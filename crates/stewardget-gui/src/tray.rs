@@ -71,10 +71,10 @@ mod imp {
             }
             {
                 let ctx = ctx.clone();
-                MenuEvent::set_event_handler(Some(move |e| {
+                MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e| {
                     let _ = tx.send(Raw::Menu(e));
                     ctx.request_repaint();
-                }));
+                })));
             }
             Some(Self { icon, events, items, tooltip: String::new() })
         }
