@@ -36,6 +36,8 @@ roxmltree = "0.21.2"
 # Email notifications, on the same rustls stack reqwest uses.
 lettre = { version = "0.11.23", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
 rusqlite = { version = "0.41.1", features = ["bundled"] }
+keyring = "4.2.0"
+aes-gcm = { version = "0.11.1", features = ["zeroize"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
@@ -45,3 +47,8 @@ libc.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util", "net"] }
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "download_engine"
+harness = false

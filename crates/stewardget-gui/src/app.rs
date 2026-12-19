@@ -148,6 +148,9 @@ pub struct StewardGetApp {
     pub refresh: Option<RefreshDialog>,
     pub properties: Option<PropertiesDialog>,
     pub settings_draft: Option<Config>,
+    pub settings_base: Option<Config>,
+    pub settings_last_attempt: Option<Config>,
+    pub settings_auto_error: Option<String>,
     pub settings_tab: crate::settings::Tab,
     pub settings_search: String,
     pub updates: crate::updates::Updates,
@@ -322,6 +325,9 @@ impl StewardGetApp {
             refresh: None,
             properties: None,
             settings_draft: None,
+            settings_base: None,
+            settings_last_attempt: None,
+            settings_auto_error: None,
             settings_tab: crate::settings::Tab::General,
             settings_search: String::new(),
             updates: Default::default(),
@@ -577,7 +583,10 @@ impl StewardGetApp {
     }
 
     pub fn open_settings(&mut self, tab: crate::settings::Tab) {
-        self.settings_draft = Some(self.engine.config());
+        self.settings_base = Some(self.engine.config());
+        self.settings_draft = self.settings_base.clone();
+        self.settings_last_attempt = None;
+        self.settings_auto_error = None;
         self.autostart = Some(crate::autostart::is_enabled());
         self.settings_tab = tab;
         self.page = Page::Settings;
@@ -654,10 +663,14 @@ impl StewardGetApp {
         };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
-                let links: Vec<String> = stewardget_core::util::split_links(&text)
-                    .into_iter()
-                    .filter(|t| t.starts_with("http://") || t.starts_with("https://"))
-                    .collect();
+                let csv = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("csv"));
+                let links = match stewardget_core::util::import_links(&text, csv) {
+                    Ok(links) => links,
+                    Err(error) => {
+                        self.toast(error, self.palette.red);
+                        return;
+                    }
+                };
                 if links.is_empty() {
                     let yellow = self.palette.yellow;
                     self.toast("No http(s) links found in that file", yellow);

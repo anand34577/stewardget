@@ -347,6 +347,11 @@ impl StewardGetApp {
     /// is never thrown away without asking.
     fn problem_bar(&mut self, ui: &mut Ui, d: &DownloadView) {
         let p = self.palette;
+        for notice in &d.notices {
+            crate::dialogs::callout(ui, &p, p.yellow, Icon::Info, |ui| {
+                ui.label(notice);
+            });
+        }
         let missing = d.status == Status::Completed && !crate::table::file_exists(&d.path);
         if missing {
             ui.horizontal_wrapped(|ui| {
@@ -388,6 +393,17 @@ impl StewardGetApp {
             });
             return;
         }
+        if d.status == Status::Completed
+            && let Some(error) = &d.error
+        {
+            crate::dialogs::callout(ui, &p, p.yellow, Icon::Warning, |ui| {
+                ui.label(error);
+            });
+            if widgets::button(ui, ButtonKind::Tool, Some(Icon::Gear), "Action settings", true, &p).clicked() {
+                self.open_settings(crate::settings::Tab::Connection);
+            }
+            return;
+        }
         let Some(err) = d.error.clone().filter(|_| d.status == Status::Failed) else { return };
         let kind = problem_of(d).unwrap_or(Problem::Other);
         let hint = crate::table::problem_hint(kind, &err);
@@ -419,8 +435,8 @@ impl StewardGetApp {
             {
                 self.open_refresh(d);
             }
-            if kind == Problem::DiskFull
-                && widgets::button(ui, ButtonKind::Ghost, Some(Icon::FolderOpen), "Move…", true, &p).clicked()
+            if (kind == Problem::DiskFull || err.contains("disk error"))
+                && widgets::button(ui, ButtonKind::Ghost, Some(Icon::FolderOpen), "Change folder", true, &p).clicked()
             {
                 self.open_properties(d);
             }

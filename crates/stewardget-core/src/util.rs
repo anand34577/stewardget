@@ -406,6 +406,45 @@ pub fn split_links(text: &str) -> Vec<String> {
     out
 }
 
+/// Read a CSV link list with quoted fields, or a plain pasted link list.
+/// CSV columns may include names and checksums. Only URL cells are imported.
+pub fn import_links(text: &str, csv: bool) -> Result<Vec<String>, String> {
+    if !csv {
+        // `#` lines are comments, as they always were in the command line's lists.
+        let lines: Vec<&str> = text.lines().filter(|line| !line.trim_start().starts_with('#')).collect();
+        return Ok(split_links(&lines.join("\n")));
+    }
+    let mut cells = Vec::new();
+    let mut cell = String::new();
+    let mut quoted = false;
+    let mut chars = text.trim_start_matches('\u{feff}').chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                cell.push('"');
+                chars.next();
+            }
+            '"' => quoted = !quoted,
+            ',' | '\n' | '\r' if !quoted => {
+                cells.push(std::mem::take(&mut cell));
+            }
+            _ => cell.push(c),
+        }
+    }
+    if quoted {
+        return Err("The CSV has an unfinished quoted field. Close the quote and import it again.".into());
+    }
+    cells.push(cell);
+    Ok(cells
+        .into_iter()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| {
+            let lower = s.to_ascii_lowercase();
+            ["http://", "https://", "ftp://"].iter().any(|prefix| lower.starts_with(prefix))
+        })
+        .collect())
+}
+
 /// Expands batch patterns in a link, IDM-style: `img[001-120].jpg` gives
 /// 120 links with zero-padded numbers, `part[a-f].zip` gives letters, and
 /// several patterns combine. Text without a valid pattern is returned as is.
@@ -591,8 +630,14 @@ pub fn run_after_download(command: &str, path: &Path, url: &str) -> std::io::Res
     let mut child = cmd.spawn()?;
     let deadline = std::time::Instant::now() + AFTER_DOWNLOAD_LIMIT;
     loop {
-        if child.try_wait()?.is_some() {
-            return Ok(());
+        if let Some(status) = child.try_wait()? {
+            return if status.success() {
+                Ok(())
+            } else {
+                Err(std::io::Error::other(format!(
+                    "the after-download program failed ({status}); check the command and its arguments"
+                )))
+            };
         }
         if std::time::Instant::now() >= deadline {
             let _ = child.kill();
@@ -631,7 +676,7 @@ fn substitute(text: &str, values: &[(&str, &str)]) -> String {
                 continue 'outer;
             }
         }
-        let c = rest.chars().next().expect("not empty");
+        let Some(c) = rest.chars().next() else { break };
         out.push(c);
         rest = &rest[c.len_utf8()..];
     }
@@ -772,5 +817,36 @@ mod tests {
         assert_eq!(expand_pattern(&many, 100).len(), 100);
         assert_eq!(expand_pattern("https://x/[A-z]", 100), ["https://x/[A-z]"]);
         assert_eq!(expand_pattern("http://[::1]/f[1-2]", 10), ["http://[::1]/f1", "http://[::1]/f2"]);
+    }
+}
+
+#[cfg(test)]
+mod import_tests {
+    #[test]
+    fn csv_import_handles_headers_quoted_commas_and_bad_quotes() {
+        let links = super::import_links(
+            "name,url\r\n\"A, B\",\"https://example.org/a,b.zip\"\r\nC,https://example.org/c.zip",
+            true,
+        )
+        .unwrap();
+        assert_eq!(links, ["https://example.org/a,b.zip", "https://example.org/c.zip"]);
+        assert!(super::import_links("\"https://example.org/unclosed", true).is_err());
+        assert_eq!(
+            super::import_links("https://example.org/a b.zip", false).unwrap(),
+            ["https://example.org/a%20b.zip"]
+        );
+        assert_eq!(
+            super::import_links("# my list\nhttps://example.org/a\n  # https://example.org/b", false).unwrap(),
+            ["https://example.org/a"]
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn failed_post_download_program_is_reported() {
+        let err =
+            super::run_after_download("cmd.exe /C exit 7", std::path::Path::new("C:\\test.txt"), "https://example.org")
+                .unwrap_err();
+        assert!(err.to_string().contains("failed"));
     }
 }

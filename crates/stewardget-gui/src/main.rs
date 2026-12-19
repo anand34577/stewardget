@@ -69,16 +69,26 @@ impl Launch {
 fn main() -> eframe::Result {
     let launch = Launch::from_args();
     if launch.quit {
-        let config = EngineOptions::peek_config(&EngineOptions::default_data_dir()).unwrap_or_default();
+        let config = match EngineOptions::try_peek_config(&EngineOptions::default_data_dir()) {
+            Ok(config) => config.unwrap_or_default(),
+            Err(error) => {
+                error_box(&error.to_string());
+                return Ok(());
+            }
+        };
         // Nothing to report: the installer carries on either way.
         let _ = remote::quit(&config, Duration::from_secs(15));
         return Ok(());
     }
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .thread_name("stewardget-engine")
-        .build()
-        .expect("failed to start async runtime");
+    let runtime =
+        tokio::runtime::Builder::new_multi_thread().enable_all().thread_name("stewardget-engine").build().map_err(
+            |e| {
+                error_box(&format!(
+                    "StewardGet could not start its background workers ({e}). Close other applications and try again."
+                ));
+                eframe::Error::AppCreation(Box::new(e))
+            },
+        )?;
     let engine = {
         let _guard = runtime.enter();
         match Engine::start(EngineOptions::persistent()) {
@@ -130,7 +140,13 @@ fn main() -> eframe::Result {
 /// StewardGet is already running: pass the URLs on and bring its window forward,
 /// instead of failing with "already in use".
 fn hand_over(launch: &Launch) {
-    let config = EngineOptions::peek_config(&EngineOptions::default_data_dir()).unwrap_or_default();
+    let config = match EngineOptions::try_peek_config(&EngineOptions::default_data_dir()) {
+        Ok(config) => config.unwrap_or_default(),
+        Err(error) => {
+            error_box(&error.to_string());
+            return;
+        }
+    };
     #[cfg(windows)]
     // SAFETY: plain Win32 call without pointers. Lets the running instance take
     // the foreground, which Windows otherwise reserves for the process the user

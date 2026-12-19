@@ -15,7 +15,8 @@ pub async fn run(args: GetArgs) -> anyhow::Result<ExitCode> {
     let mut urls = args.urls.clone();
     if let Some(path) = &args.input {
         let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        urls.extend(text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(str::to_owned));
+        let csv = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("csv"));
+        urls.extend(stewardget_core::util::import_links(&text, csv).map_err(anyhow::Error::msg)?);
     }
     if urls.is_empty() {
         bail!("no URLs given");
@@ -25,7 +26,7 @@ pub async fn run(args: GetArgs) -> anyhow::Result<ExitCode> {
     }
 
     // Start from the user's saved settings, then apply flags.
-    let base = EngineOptions::peek_config(&EngineOptions::default_data_dir()).unwrap_or_default();
+    let base = EngineOptions::try_peek_config(&EngineOptions::default_data_dir())?.unwrap_or_default();
     let config = Config {
         download_dir: match args.dir.clone() {
             Some(d) => d,
@@ -58,6 +59,7 @@ pub async fn run(args: GetArgs) -> anyhow::Result<ExitCode> {
     for url in &urls {
         let options = DownloadOptions {
             file_name: args.output.clone(),
+            allow_empty: args.allow_empty,
             headers: args.headers.clone(),
             checksum: args.checksum.clone(),
             mirrors: if urls.len() == 1 { args.mirrors.clone() } else { Vec::new() },
@@ -78,9 +80,7 @@ pub async fn run(args: GetArgs) -> anyhow::Result<ExitCode> {
     } else {
         ProgressDrawTarget::stderr_with_hz(10)
     });
-    let style = ProgressStyle::with_template("{prefix:.bold} {wide_bar:.cyan/238} {msg}")
-        .expect("valid template")
-        .progress_chars("━━─");
+    let style = ProgressStyle::with_template("{prefix:.bold} {wide_bar:.cyan/238} {msg}")?.progress_chars("━━─");
     let mut bars: HashMap<u64, ProgressBar> = HashMap::new();
     for &id in &ids {
         let bar = multi.add(ProgressBar::new(0).with_style(style.clone()));
@@ -146,6 +146,11 @@ pub async fn run(args: GetArgs) -> anyhow::Result<ExitCode> {
         format_duration(secs as u64),
         format_speed(bytes as f64 / secs)
     );
+    for download in &snap.downloads {
+        for notice in &download.notices {
+            eprintln!("{}: {notice}", download.file_name);
+        }
+    }
     if interrupted {
         eprintln!("\x1b[33mInterrupted.\x1b[0m Partial files were kept — run the same command again to resume.");
         return Ok(ExitCode::from(130));

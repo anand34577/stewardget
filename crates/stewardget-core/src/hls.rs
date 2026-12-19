@@ -30,6 +30,7 @@ const MAX_PARALLEL: usize = 8;
 /// Largest playlist read.
 const MAX_PLAYLIST: usize = 8 << 20;
 const META_VERSION: u32 = 1;
+const MAX_PIECE: usize = 64 << 20;
 
 /// Whether a link (as probed) is an HLS playlist.
 pub(crate) fn is_playlist(url: &Url, probe: &Probe) -> bool {
@@ -75,10 +76,15 @@ struct StreamMeta {
 pub(crate) async fn run(job: &Job, headers: &HeaderMap, probe: Probe) -> Result<Outcome, Error> {
     // A server that stalls mid-playlist must neither hang the download nor ignore Pause.
     let timeout = Duration::from_secs(job.config.read_timeout_secs.max(5) * 2);
+    let playlist_headers = if crate::task::same_origin(&job.url, &probe.final_url) {
+        headers.clone()
+    } else {
+        crate::task::without_credentials(headers.clone())
+    };
     let media = tokio::select! {
         biased;
         _ = job.cancel.cancelled() => return Err(Error::Cancelled),
-        m = tokio::time::timeout(timeout, load(&job.client, headers, &probe.final_url)) => m.map_err(|_| Error::Timeout)??,
+        m = tokio::time::timeout(timeout, load(&job.client, &playlist_headers, &probe.final_url)) => m.map_err(|_| Error::Timeout)??,
     };
     if media.pieces.is_empty() {
         return Err(Error::Unsupported("the stream's playlist lists no pieces".into()));
@@ -99,11 +105,21 @@ pub(crate) async fn run(job: &Job, headers: &HeaderMap, probe: Probe) -> Result<
         // A refreshed link (new token in the URL) continues the same stream.
         .filter(|m| {
             m.version == META_VERSION
-                && (m.url == job.url.as_str() || job.relaxed_resume)
+                && (crate::control::source_matches(&m.url, job.url.as_str()) || job.relaxed_resume)
                 && m.pieces == media.pieces.len()
+                && m.done <= m.pieces
         })
         .filter(|m| std::fs::metadata(&part).is_ok_and(|f| f.len() >= m.bytes));
-    let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&part)?;
+    if previous.is_none() && std::fs::metadata(&part).is_ok_and(|file| file.len() > 0) {
+        return Err(Error::Io(
+            "the stream has partial data but no usable progress record; keep it or choose Start over".into(),
+        ));
+    }
+    if previous.is_none() {
+        // Only an empty leftover reaches here (see above).
+        fsio::remove_if_present(&part)?;
+    }
+    let file = fsio::open_partial(&part, previous.is_none())?;
     let (mut done, mut bytes) = previous.map_or((0, 0), |m| (m.done, m.bytes));
     file.set_len(bytes)?;
     let file = Arc::new(file);
@@ -111,8 +127,9 @@ pub(crate) async fn run(job: &Job, headers: &HeaderMap, probe: Probe) -> Result<
     let shared = &job.shared;
     let set_progress = |done: usize, bytes: u64| {
         // An estimate of the whole from the pieces so far drives the bar and the time left.
-        let estimate = if done == 0 { u64::MAX } else { bytes / done as u64 * media.pieces.len() as u64 };
-        let total = if done == media.pieces.len() { bytes } else { estimate.max(bytes + 1) };
+        let estimate =
+            if done == 0 { u64::MAX } else { (bytes / done as u64).saturating_mul(media.pieces.len() as u64) };
+        let total = if done == media.pieces.len() { bytes } else { estimate.max(bytes.saturating_add(1)) };
         shared.total.store(total, Ordering::Relaxed);
         let mut seg = Segment::new(0, if total == u64::MAX { crate::segment::UNBOUNDED } else { total }, bytes);
         seg.active = done < media.pieces.len();
@@ -122,6 +139,7 @@ pub(crate) async fn run(job: &Job, headers: &HeaderMap, probe: Probe) -> Result<
     shared.resumable.store(true, Ordering::Relaxed);
     job.hooks.on_status(Status::Downloading);
 
+    save_meta(&meta, job, media.pieces.len(), done, bytes, &file).await?;
     let ctx = Fetcher { job, headers, keys: tokio::sync::Mutex::new(HashMap::new()) };
     if bytes == 0
         && let Some(init) = &media.init
@@ -144,24 +162,26 @@ pub(crate) async fn run(job: &Job, headers: &HeaderMap, probe: Probe) -> Result<
             n = fetched.next() => Some(n),
         };
         let Some(next) = next else {
-            save_meta(&meta, job, media.pieces.len(), done, bytes, &file).await;
+            save_meta(&meta, job, media.pieces.len(), done, bytes, &file).await?;
             return Err(Error::Cancelled);
         };
         let Some(data) = next else { break };
         let data = match data {
             Ok(d) => d,
             Err(e) => {
-                save_meta(&meta, job, media.pieces.len(), done, bytes, &file).await;
+                save_meta(&meta, job, media.pieces.len(), done, bytes, &file).await?;
                 return Err(e);
             }
         };
         let len = data.len() as u64;
         fsio::write_at(&file, bytes, data).await?;
-        bytes += len;
+        bytes = bytes
+            .checked_add(len)
+            .ok_or_else(|| Error::Unsupported("the stream exceeds the supported file size".into()))?;
         done += 1;
         set_progress(done, bytes);
         if saved.elapsed() >= Duration::from_secs(3) {
-            save_meta(&meta, job, media.pieces.len(), done, bytes, &file).await;
+            save_meta(&meta, job, media.pieces.len(), done, bytes, &file).await?;
             saved = Instant::now();
         }
     }
@@ -172,21 +192,48 @@ pub(crate) async fn run(job: &Job, headers: &HeaderMap, probe: Probe) -> Result<
 }
 
 /// Flushes the data, then records how far the stream got.
-async fn save_meta(meta: &Path, job: &Job, pieces: usize, done: usize, bytes: u64, file: &Arc<std::fs::File>) {
+async fn save_meta(
+    meta: &Path,
+    job: &Job,
+    pieces: usize,
+    done: usize,
+    bytes: u64,
+    file: &Arc<std::fs::File>,
+) -> Result<(), Error> {
     let f = Arc::clone(file);
-    if !matches!(tokio::task::spawn_blocking(move || f.sync_data()).await, Ok(Ok(()))) {
-        return;
-    }
-    let record = StreamMeta { version: META_VERSION, url: job.url.to_string(), pieces, done, bytes };
-    let (meta, json) = (meta.to_path_buf(), serde_json::to_vec(&record).unwrap_or_default());
-    let _ = tokio::task::spawn_blocking(move || fsio::write_atomic(&meta, &json)).await;
+    tokio::task::spawn_blocking(move || f.sync_data()).await.map_err(std::io::Error::other)??;
+    let record = StreamMeta {
+        version: META_VERSION,
+        url: crate::control::source_identity(job.url.as_str()),
+        pieces,
+        done,
+        bytes,
+    };
+    let (meta, json) = (meta.to_path_buf(), serde_json::to_vec(&record).map_err(std::io::Error::other)?);
+    tokio::task::spawn_blocking(move || fsio::write_atomic(&meta, &json)).await.map_err(std::io::Error::other)??;
+    Ok(())
+}
+
+pub(crate) fn matches_meta(meta: &Path, url: &str) -> bool {
+    std::fs::read(meta).ok().and_then(|bytes| serde_json::from_slice::<StreamMeta>(&bytes).ok()).is_some_and(|record| {
+        record.version == META_VERSION
+            && crate::control::source_matches(&record.url, url)
+            && record.done <= record.pieces
+    })
 }
 
 /// The media playlist behind a link: the best variant of a master playlist, or the playlist itself.
 async fn load(client: &reqwest::Client, headers: &HeaderMap, url: &Url) -> Result<MediaPlaylist, Error> {
     let (playlist_url, text) = fetch_playlist(client, headers, url).await?;
     match best_variant(&text, &playlist_url) {
-        Some(variant) => parse_media(&fetch_playlist(client, headers, &variant).await?.1, &variant),
+        Some(variant) => {
+            let headers = if crate::task::same_origin(url, &variant) {
+                headers.clone()
+            } else {
+                crate::task::without_credentials(headers.clone())
+            };
+            parse_media(&fetch_playlist(client, &headers, &variant).await?.1, &variant)
+        }
         None => parse_media(&text, &playlist_url),
     }
 }
@@ -264,14 +311,20 @@ fn parse_media(text: &str, base: &Url) -> Result<MediaPlaylist, Error> {
     let join = |uri: &str| base.join(uri).map_err(|e| Error::InvalidUrl(format!("stream piece {uri}: {e}")));
     for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
         if let Some(n) = line.strip_prefix("#EXT-X-MEDIA-SEQUENCE:") {
-            seq = n.trim().parse().unwrap_or(0);
+            seq =
+                n.trim().parse().map_err(|_| Error::Unsupported("the stream has an invalid sequence number".into()))?;
         } else if let Some(attrs) = line.strip_prefix("#EXT-X-KEY:") {
             key = match attribute(attrs, "METHOD").as_deref() {
                 Some("NONE") | None => None,
                 Some("AES-128") => {
                     let uri =
                         attribute(attrs, "URI").ok_or_else(|| Error::Unsupported("stream key without URI".into()))?;
-                    let iv = attribute(attrs, "IV").and_then(|iv| parse_iv(&iv));
+                    let iv = attribute(attrs, "IV")
+                        .map(|iv| {
+                            parse_iv(&iv)
+                                .ok_or_else(|| Error::Unsupported("the stream has an invalid encryption IV".into()))
+                        })
+                        .transpose()?;
                     Some(Key { uri: join(&uri)?, iv })
                 }
                 Some(other) => {
@@ -283,23 +336,39 @@ fn parse_media(text: &str, base: &Url) -> Result<MediaPlaylist, Error> {
         } else if let Some(attrs) = line.strip_prefix("#EXT-X-MAP:") {
             let uri = attribute(attrs, "URI").ok_or_else(|| Error::Unsupported("stream map without URI".into()))?;
             let url = join(&uri)?;
-            let range = attribute(attrs, "BYTERANGE").and_then(|r| parse_range(&r, 0));
+            let range = attribute(attrs, "BYTERANGE")
+                .map(|r| {
+                    parse_range(&r, 0)
+                        .ok_or_else(|| Error::Unsupported("the stream has an invalid initialization range".into()))
+                })
+                .transpose()?;
             init = Some(Piece { url, range, key: key.clone(), seq: 0 });
         } else if let Some(r) = line.strip_prefix("#EXT-X-BYTERANGE:") {
-            range = parse_range_raw(r);
+            range = Some(
+                parse_range_raw(r).ok_or_else(|| Error::Unsupported("the stream has an invalid byte range".into()))?,
+            );
         } else if line == "#EXT-X-ENDLIST" {
             ended = true;
         } else if line.starts_with('#') {
             // Durations, discontinuities and the rest don't change the bytes.
         } else {
             let url = join(line)?;
-            let piece_range = range.take().map(|(len, offset)| {
-                let offset = offset.unwrap_or_else(|| range_end.get(&url).copied().unwrap_or(0));
-                range_end.insert(url.clone(), offset + len);
-                (offset, len)
-            });
+            let piece_range = match range.take() {
+                Some((len, offset)) => {
+                    let offset = offset.unwrap_or_else(|| range_end.get(&url).copied().unwrap_or(0));
+                    let end = offset
+                        .checked_add(len)
+                        .filter(|_| len > 0)
+                        .ok_or_else(|| Error::Unsupported("the stream contains an invalid byte range".into()))?;
+                    range_end.insert(url.clone(), end);
+                    Some((offset, len))
+                }
+                None => None,
+            };
             pieces.push(Piece { url, range: piece_range, key: key.clone(), seq });
-            seq += 1;
+            seq = seq
+                .checked_add(1)
+                .ok_or_else(|| Error::Unsupported("the stream sequence number is too large".into()))?;
         }
     }
     if !ended {
@@ -317,7 +386,10 @@ fn parse_range_raw(r: &str) -> Option<(u64, Option<u64>)> {
 }
 
 fn parse_range(r: &str, default_offset: u64) -> Option<(u64, u64)> {
-    parse_range_raw(r).map(|(len, o)| (o.unwrap_or(default_offset), len))
+    let (len, offset) = parse_range_raw(r)?;
+    let offset = offset.unwrap_or(default_offset);
+    offset.checked_add(len).filter(|_| len > 0)?;
+    Some((offset, len))
 }
 
 fn parse_iv(iv: &str) -> Option<[u8; 16]> {
@@ -361,7 +433,7 @@ impl Fetcher<'_> {
     async fn piece(&self, piece: &Piece) -> Result<Vec<u8>, Error> {
         let mut attempt = 0;
         let data = loop {
-            match self.get(&piece.url, piece.range).await {
+            match self.get(&piece.url, piece.range, MAX_PIECE).await {
                 Ok(d) => break d,
                 Err(e) if e.is_retryable() && attempt < self.job.config.max_retries => {
                     attempt += 1;
@@ -384,20 +456,23 @@ impl Fetcher<'_> {
     }
 
     async fn key(&self, uri: &Url) -> Result<[u8; 16], Error> {
-        let mut keys = self.keys.lock().await;
-        if let Some(k) = keys.get(uri) {
+        if let Some(k) = self.keys.lock().await.get(uri) {
             return Ok(*k);
         }
-        let bytes = self.get(uri, None).await?;
+        let bytes = self.get(uri, None, 16).await?;
         let key: [u8; 16] = bytes
             .as_slice()
             .try_into()
             .map_err(|_| Error::Unsupported("the stream's key has the wrong size".into()))?;
-        keys.insert(uri.clone(), key);
+        self.keys.lock().await.insert(uri.clone(), key);
         Ok(key)
     }
 
-    async fn get(&self, url: &Url, range: Option<(u64, u64)>) -> Result<Vec<u8>, Error> {
+    async fn get(&self, url: &Url, range: Option<(u64, u64)>, maximum: usize) -> Result<Vec<u8>, Error> {
+        let _permits = self.job.connection_budget.acquire(url, &self.job.cancel).await?;
+        if range.is_some_and(|(_, len)| len > maximum as u64) {
+            return Err(Error::Unsupported("the stream piece exceeds the supported memory limit".into()));
+        }
         // Cookies and passwords belong to the site they were meant for, not to
         // whatever hosts a playlist names.
         let headers = if crate::task::same_origin(&self.job.url, url) {
@@ -407,7 +482,11 @@ impl Fetcher<'_> {
         };
         let mut req = self.job.client.get(url.clone()).headers(headers);
         if let Some((offset, len)) = range {
-            req = req.header(header::RANGE, format!("bytes={offset}-{}", offset + len.max(1) - 1));
+            let end = offset
+                .checked_add(len)
+                .filter(|_| len > 0)
+                .ok_or_else(|| Error::Unsupported("the stream contains an invalid byte range".into()))?;
+            req = req.header(header::RANGE, format!("bytes={offset}-{}", end - 1));
         }
         let timeout = Duration::from_secs(self.job.config.read_timeout_secs);
         let resp = tokio::select! {
@@ -422,6 +501,7 @@ impl Fetcher<'_> {
         let whole = range.is_some() && resp.status() != reqwest::StatusCode::PARTIAL_CONTENT;
         let mut stream = resp.bytes_stream();
         let mut out = Vec::new();
+        let mut received = 0u64;
         loop {
             let next = tokio::select! {
                 biased;
@@ -442,20 +522,31 @@ impl Fetcher<'_> {
                 } => {}
             }
             self.job.shared.transferred.fetch_add(n as u64, Ordering::Relaxed);
-            out.extend_from_slice(&chunk);
-            if let Some((offset, len)) = range.filter(|_| whole)
-                && out.len() as u64 >= offset + len
-            {
-                break; // the rest of the file isn't needed
+            if let Some((offset, len)) = range.filter(|_| whole) {
+                let end = offset
+                    .checked_add(len)
+                    .ok_or_else(|| Error::Unsupported("the stream byte range is too large".into()))?;
+                let chunk_end = received.saturating_add(n as u64);
+                let start = offset.saturating_sub(received).min(n as u64) as usize;
+                let stop = end.saturating_sub(received).min(n as u64) as usize;
+                if start < stop {
+                    out.extend_from_slice(&chunk[start..stop]);
+                }
+                received = chunk_end;
+                if received >= end {
+                    break;
+                }
+            } else {
+                if out.len().saturating_add(n) > maximum {
+                    return Err(Error::Unsupported("the stream piece exceeds the supported memory limit".into()));
+                }
+                out.extend_from_slice(&chunk);
             }
         }
-        if let Some((offset, len)) = range.filter(|_| whole) {
-            let (start, end) = (offset as usize, (offset + len) as usize);
-            if out.len() < end {
-                return Err(Error::Network("a stream piece arrived incomplete".into()));
-            }
-            out.truncate(end);
-            out.drain(..start);
+        if let Some((_, length)) = range
+            && out.len() as u64 != length
+        {
+            return Err(Error::Network("a stream piece arrived incomplete".into()));
         }
         Ok(out)
     }
@@ -524,5 +615,25 @@ mod tests {
         let enc = cbc::Encryptor::<aes::Aes128>::new(&key.into(), &iv.into()).encrypt_padded_vec::<Pkcs7>(&plain);
         assert_eq!(decrypt(&key, &iv, &enc).unwrap(), plain);
         assert!(decrypt(&[1u8; 16], &iv, &enc).is_err() || decrypt(&[1u8; 16], &iv, &enc).unwrap() != plain);
+    }
+}
+
+#[cfg(test)]
+mod malformed_stream_tests {
+    use super::*;
+
+    #[test]
+    fn malicious_ranges_sequences_and_ivs_are_errors() {
+        let base = Url::parse("https://example.org/file.m3u8").unwrap();
+        for line in [
+            "#EXT-X-MEDIA-SEQUENCE:18446744073709551615\nsegment.ts",
+            "#EXT-X-BYTERANGE:2@18446744073709551615\nsegment.ts",
+            "#EXT-X-BYTERANGE:bad\nsegment.ts",
+            "#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"2@18446744073709551615\"\nsegment.ts",
+            "#EXT-X-KEY:METHOD=AES-128,URI=\"key\",IV=broken\nsegment.ts",
+        ] {
+            let text = format!("#EXTM3U\n{line}\n#EXT-X-ENDLIST\n");
+            assert!(parse_media(&text, &base).is_err(), "accepted {line}");
+        }
     }
 }

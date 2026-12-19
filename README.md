@@ -261,7 +261,12 @@ StewardGet has **no telemetry, analytics, crash reporting or update checks**. Th
 the downloads you start. The browser API listens on `127.0.0.1` only, rejects requests from web pages
 and can require a token. Settings are a plain JSON file, and the download list, history and statistics a SQLite database (`state.db`), in your
 data directory (`stewardget config` shows where). For a portable install, put an empty file named `portable`
-next to the executables (the Windows portable zip has one) or set `STEWARDGET_DATA_DIR`.
+next to the executables (the Windows portable zip has one) or set `STEWARDGET_DATA_DIR`. The data then lives in the `data` folder beside them.
+
+Saved passwords, tokens and cookies are encrypted with a key kept in your system's credential store
+(Windows Credential Manager, macOS Keychain, Linux Secret Service). Without a usable store, and in
+portable folders, they are stored as plain text in files only your account can read. Encrypted settings
+do not move to another computer: enter the passwords again there.
 
 ## Project layout
 

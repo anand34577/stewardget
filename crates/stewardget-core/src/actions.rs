@@ -134,6 +134,27 @@ pub struct Report {
     pub threat: bool,
 }
 
+/// Include the legacy completion command in the same visible outcome report as rules.
+pub(crate) fn run_post_actions(
+    command: Option<&str>,
+    rules: &[Rule],
+    path: &Path,
+    url: &str,
+    category: Category,
+    size: u64,
+) -> Report {
+    let mut all = Vec::with_capacity(rules.len() + usize::from(command.is_some()));
+    if let Some(command) = command {
+        all.push(Rule {
+            name: "After-download program".into(),
+            action: Action::Command { command: command.into() },
+            ..Rule::default()
+        });
+    }
+    all.extend_from_slice(rules);
+    run_rules(&all, path, url, category, size)
+}
+
 /// Runs the applicable rules on `path`. Blocking; call from a background thread.
 pub fn run_rules(rules: &[Rule], path: &Path, url: &str, category: Category, size: u64) -> Report {
     let host = crate::host_of(url);
@@ -212,7 +233,11 @@ fn extract(archive: &Path, delete_archive: bool) -> io::Result<(PathBuf, usize)>
         .into_iter()
         .find(|e| name.ends_with(&format!(".{e}")))
         .ok_or_else(|| io::Error::new(io::ErrorKind::Unsupported, "not a .zip, .tar, .tar.gz or .tgz file"))?;
-    let original = archive.file_name().unwrap().to_string_lossy().into_owned();
+    let original = archive
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the archive has no file name"))?
+        .to_string_lossy()
+        .into_owned();
     // The extension is ASCII, so its length is the same in the original spelling.
     let folder_name = original[..original.len() - ext.len() - 1].to_owned();
     let parent = archive.parent().unwrap_or(Path::new("."));

@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant};
 
 use reqwest::Client;
-use reqwest::header::{self, HeaderMap, HeaderValue};
+use reqwest::header::{self, HeaderMap, HeaderName, HeaderValue};
 use tokio::runtime::Handle;
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
@@ -66,7 +66,8 @@ impl EngineOptions {
         self
     }
 
-    /// `$STEWARDGET_DATA_DIR` if set (portable installs), otherwise
+    /// `$STEWARDGET_DATA_DIR` if set, the `data` folder beside the executable when
+    /// a file named `portable` sits there, otherwise
     /// `%APPDATA%\stewardget\StewardGet\data`, `~/Library/Application Support/dev.stewardget.StewardGet`,
     /// `$XDG_DATA_HOME/stewardget`…
     ///
@@ -78,6 +79,9 @@ impl EngineOptions {
             .find_map(|v| std::env::var_os(v).filter(|d| !d.is_empty()));
         if let Some(dir) = env {
             return PathBuf::from(dir);
+        }
+        if let Some(dir) = std::env::current_exe().ok().as_deref().and_then(store::portable_data_dir) {
+            return dir;
         }
         let Some(dirs) = directories::ProjectDirs::from("dev", "stewardget", "StewardGet") else {
             return PathBuf::from(".stewardget");
@@ -98,16 +102,29 @@ impl EngineOptions {
         store::peek_config(dir)
     }
 
+    /// Reads settings and reports a locked or unavailable credential store.
+    pub fn try_peek_config(dir: &Path) -> Result<Option<Config>, Error> {
+        store::try_peek_config(dir)
+    }
+
     /// Reads stats without starting an engine or taking the lock.
     pub fn peek_stats(dir: &Path) -> Option<Stats> {
         store::peek_stats(dir)
     }
 
+    pub fn try_peek_stats(dir: &Path) -> Result<Option<Stats>, Error> {
+        store::try_peek_stats(dir)
+    }
+
     /// Reads the download list without starting an engine or taking the lock.
     pub fn peek_downloads(dir: &Path) -> Vec<DownloadView> {
-        store::peek_downloads(dir)
-            .map(|l| l.downloads.into_iter().map(|rec| Item::new(rec).view()).collect())
-            .unwrap_or_default()
+        Self::try_peek_downloads(dir).unwrap_or_default()
+    }
+
+    pub fn try_peek_downloads(dir: &Path) -> Result<Vec<DownloadView>, Error> {
+        Ok(store::try_peek_downloads(dir)?
+            .map(|list| list.downloads.into_iter().map(|record| Item::new(record).view()).collect())
+            .unwrap_or_default())
     }
 }
 
@@ -131,6 +148,7 @@ pub(crate) struct Inner {
     /// The monthly data cap stopped the downloads.
     cap_hit: AtomicBool,
     global_limiter: Arc<RateLimiter>,
+    connection_budget: Arc<crate::net::ConnectionBudget>,
     /// Bandwidth shared by each queue's downloads ([`crate::Queue::speed_limit`]).
     queue_limiters: Mutex<HashMap<QueueId, Arc<RateLimiter>>>,
     /// The time-of-day speed limit is in force ([`crate::SpeedSchedule`]).
@@ -306,12 +324,18 @@ impl Item {
             speed: if matches!(rec.status, Status::Downloading | Status::Connecting) { self.speed } else { 0.0 },
             eta,
             connections: self.connections,
-            reconnecting: self.reconnecting,
+            reconnecting: self
+                .run
+                .as_ref()
+                .map_or(self.reconnecting, |run| run.shared.retrying.load(Ordering::Relaxed)),
+            reconnect_attempt: self.run.as_ref().map_or(0, |run| run.shared.retry_attempt.load(Ordering::Relaxed)),
+            reconnect_limit: self.run.as_ref().map_or(0, |run| run.shared.retry_limit.load(Ordering::Relaxed)),
             active_secs: rec.active_secs.round() as u64,
             resumable: rec.resumable,
             segments,
             history: if history || self.run.is_some() { self.history.iter().copied().collect() } else { Vec::new() },
             error: rec.error.clone(),
+            notices: rec.notices.clone(),
             added_at: rec.added_at,
             finished_at: rec.finished_at,
             options: rec.options.clone(),
@@ -361,23 +385,21 @@ impl Engine {
             Some(dir) => Store::open(dir)?,
             None => Store::memory(),
         };
-        let stored = store.load_config();
-        let had_control_token =
-            stored.as_ref().and_then(|c| c.control_token.as_deref()).is_some_and(|t| t.trim().len() >= 16);
+        let stored = store.load_config()?;
         let first_run = stored.is_none() && store.dir().is_some();
         let config = options.config.or(stored).unwrap_or_default().sanitized();
-        if !had_control_token && store.dir().is_some() {
-            // The command line and installer read it from the settings file.
-            let _ = store.save_config(&config);
+        if store.dir().is_some() {
+            // Resolving legacy plaintext happens before this atomic protected save.
+            store.save_config(&config)?;
         }
-        let mut list = store.load_downloads().unwrap_or_default();
+        let mut list = store.load_downloads()?.unwrap_or_default();
         for rec in &mut list.downloads {
             rec.queue = valid_queue(&config, rec.queue);
             rec.category = config.categorize(&rec.file_name);
         }
-        let stats = store.load_stats().unwrap_or_default();
+        let stats = store.load_stats()?.unwrap_or_default();
         // Lists from before the history existed: start it from what they hold.
-        let (log, log_dirty) = match store.load_history() {
+        let (log, log_dirty) = match store.load_history()? {
             Some(log) => (log, false),
             None => {
                 let mut log = History::default();
@@ -402,16 +424,19 @@ impl Engine {
                 Item::new(rec)
             })
             .collect();
-        let next_id = list.next_id.max(items.iter().map(|i| i.rec.id + 1).max().unwrap_or(1));
+        let next_id = list.next_id.max(items.iter().map(|i| i.rec.id.saturating_add(1)).max().unwrap_or(1));
 
+        let client = build_client(&config)?;
+        let links = build_pool(&config, &client);
         let inner = Arc::new(Inner {
             runtime,
-            client: RwLock::new(build_client(&config)?),
-            links: RwLock::new(Arc::new(build_pool(&config, &build_client(&config)?))),
+            client: RwLock::new(client),
+            links: RwLock::new(Arc::new(links)),
             link_stats: Mutex::new(Vec::new()),
             muxing: Mutex::new(HashSet::new()),
             cap_hit: AtomicBool::new(false),
             global_limiter: Arc::new(RateLimiter::new(config.speed_limit)),
+            connection_budget: Arc::new(crate::net::ConnectionBudget::new()),
             queue_limiters: Mutex::new(HashMap::new()),
             scheduled_limit: AtomicBool::new(false),
             config: RwLock::new(config),
@@ -614,8 +639,15 @@ impl Engine {
     /// Asks the server about a link without downloading it: final file name,
     /// size and whether it can be resumed. Used by "Add download" dialogs.
     pub async fn check_link(&self, url: &str, options: &DownloadOptions) -> Result<LinkInfo, Error> {
+        validate_options(options)?;
         let url = parse_url(url)?;
-        let client = self.inner.client.read_ok().clone();
+        let client = if let Some(proxy) = &options.proxy {
+            let mut config = self.config();
+            config.proxy = Some(proxy.clone());
+            build_client(&config)?
+        } else {
+            self.inner.client.read_ok().clone()
+        };
         let headers = task::request_headers(options);
         let look = |url: Url| {
             let (client, headers) = (client.clone(), headers.clone());
@@ -635,10 +667,17 @@ impl Engine {
             other => other?,
         };
         if crate::hls::is_playlist(&url, &probe) {
-            let ext =
-                tokio::time::timeout(Duration::from_secs(20), crate::hls::inspect(&client, &headers, &probe.final_url))
-                    .await
-                    .map_err(|_| Error::Timeout)??;
+            let playlist_headers = if task::same_origin(&url, &probe.final_url) {
+                headers.clone()
+            } else {
+                task::without_credentials(headers.clone())
+            };
+            let ext = tokio::time::timeout(
+                Duration::from_secs(20),
+                crate::hls::inspect(&client, &playlist_headers, &probe.final_url),
+            )
+            .await
+            .map_err(|_| Error::Timeout)??;
             probe.stream_ext = Some(ext);
             return Ok(LinkInfo {
                 file_name: resolve_name(options, &probe, &url),
@@ -677,18 +716,21 @@ impl Engine {
     /// checksum...). A running download picks them up by reconnecting; its data
     /// is kept. Name and folder are changed with [`Engine::relocate`].
     pub fn update_options(&self, id: DownloadId, mut options: DownloadOptions) -> Result<(), Error> {
+        validate_options(&options)?;
         let config = self.config();
         self.inner.with_item(id, |item, _| {
             options.file_name = item.rec.options.file_name.clone();
             options.directory = item.rec.options.directory.clone();
             // Not shown in any dialog: kept as the browser gave it.
             options.fallback_url = item.rec.options.fallback_url.clone();
-            let reconnect = options.headers != item.rec.options.headers
+            let reconnect = options.proxy != item.rec.options.proxy
+                || options.headers != item.rec.options.headers
                 || options.referrer != item.rec.options.referrer
                 || options.user_agent != item.rec.options.user_agent
                 || options.mirrors != item.rec.options.mirrors
                 // The task verifies with the checksum it started with.
-                || options.checksum != item.rec.options.checksum;
+                || options.checksum != item.rec.options.checksum
+                || options.allow_empty != item.rec.options.allow_empty;
             let connections = options.connections.unwrap_or(config.connections);
             let resize = options.connections != item.rec.options.connections;
             if let Some(run) = &mut item.run {
@@ -795,8 +837,16 @@ impl Engine {
         result
     }
 
+    /// Validate an intake request before a batch changes queue state.
+    pub fn validate_download(request: &NewDownload) -> Result<(), Error> {
+        validate_options(&request.options)?;
+        parse_url(&request.url)?;
+        Ok(())
+    }
+
     /// Queues a new download. The URL may omit `https://`.
     pub fn add(&self, new: NewDownload) -> Result<DownloadId, Error> {
+        Self::validate_download(&new)?;
         let url = parse_url(&new.url)?;
         let config = self.config();
         let name = filename::sanitize(
@@ -808,7 +858,11 @@ impl Engine {
         let id = {
             let mut st = self.inner.lock();
             let id = st.next_id;
-            st.next_id += 1;
+            st.next_id = st.next_id.checked_add(1).ok_or_else(|| {
+                Error::Unsupported(
+                    "the download ID limit was reached; export the list and use a new data directory".into(),
+                )
+            })?;
             st.items.push(Item::new(Record {
                 id,
                 url: url.to_string(),
@@ -822,6 +876,7 @@ impl Engine {
                 downloaded: 0,
                 resumable: false,
                 error: None,
+                notices: Vec::new(),
                 added_at: util::now_unix(),
                 finished_at: None,
                 options: new.options,
@@ -954,10 +1009,38 @@ impl Engine {
         // Positions of this queue's downloads, in order; move within those.
         let same: Vec<usize> = (0..st.items.len()).filter(|&i| st.items[i].rec.queue == queue).collect();
         let at = same.iter().position(|&i| i == pos).unwrap_or(0) as isize;
-        let target = same[(at + delta).clamp(0, same.len() as isize - 1) as usize];
+        let target = same[at.saturating_add(delta).clamp(0, same.len() as isize - 1) as usize];
         let item = st.items.remove(pos);
         st.items.insert(target, item);
         st.dirty = true;
+        Ok(())
+    }
+
+    /// Insert selected downloads before a row, keeping their relative priority.
+    /// All IDs are validated before changing state.
+    pub fn reorder_before(&self, ids: &[DownloadId], target: DownloadId) -> Result<(), Error> {
+        {
+            let mut state = self.inner.lock();
+            let queue = state.items.iter().find(|item| item.rec.id == target).ok_or(Error::NotFound)?.rec.queue;
+            if ids.contains(&target) {
+                return Ok(());
+            }
+            for id in ids {
+                if !state.items.iter().any(|item| item.rec.id == *id) {
+                    return Err(Error::NotFound);
+                }
+            }
+            let (mut moving, keep): (Vec<_>, Vec<_>) =
+                std::mem::take(&mut state.items).into_iter().partition(|item| ids.contains(&item.rec.id));
+            state.items = keep;
+            for item in &mut moving {
+                item.rec.queue = queue;
+            }
+            let position = state.items.iter().position(|item| item.rec.id == target).unwrap_or(0);
+            state.items.splice(position..position, moving);
+            state.dirty = true;
+        }
+        self.inner.schedule();
         Ok(())
     }
 
@@ -1092,6 +1175,27 @@ impl Engine {
         self.apply_config(config)
     }
 
+    /// Merge only edited fields, preserving concurrent queue and tray changes.
+    pub fn update_config_changes(&self, original: &Config, updated: Config) -> Result<(), Error> {
+        let _one_at_a_time = self.inner.config_lock.lock_ok();
+        let current = self.config();
+        let original = serde_json::to_value(original).map_err(std::io::Error::other)?;
+        let updated = serde_json::to_value(updated).map_err(std::io::Error::other)?;
+        let mut merged = serde_json::to_value(&current).map_err(std::io::Error::other)?;
+        if let (Some(fields), Some(output)) = (updated.as_object(), merged.as_object_mut()) {
+            for (name, value) in fields {
+                if original.get(name) != Some(value) {
+                    output.insert(name.clone(), value.clone());
+                }
+            }
+        }
+        let merged: Config = serde_json::from_value(merged).map_err(std::io::Error::other)?;
+        if merged == current {
+            return Ok(());
+        }
+        self.apply_config(merged)
+    }
+
     fn apply_config(&self, config: Config) -> Result<(), Error> {
         let config = config.sanitized();
         // Rebuilding drops the connection pool: only do it when the network settings changed.
@@ -1099,6 +1203,7 @@ impl Engine {
             let old = self.inner.config.read_ok();
             old.user_agent != config.user_agent
                 || old.connect_timeout_secs != config.connect_timeout_secs
+                || old.max_redirects != config.max_redirects
                 || old.http1_only != config.http1_only
                 || old.insecure_tls != config.insecure_tls
                 || old.proxy != config.proxy
@@ -1495,7 +1600,11 @@ impl Engine {
 
     /// Reads the history without starting an engine or taking the lock.
     pub fn peek_history(dir: &Path) -> Vec<HistoryEntry> {
-        store::peek_history(dir).map(|h| h.entries).unwrap_or_default()
+        Self::try_peek_history(dir).unwrap_or_default()
+    }
+
+    pub fn try_peek_history(dir: &Path) -> Result<Vec<HistoryEntry>, Error> {
+        Ok(store::try_peek_history(dir)?.map(|history| history.entries).unwrap_or_default())
     }
 
     /// True when StewardGet runs for the first time with this data directory (no
@@ -1560,11 +1669,38 @@ impl Engine {
         }
         self.inner.shutting_down.store(true, Ordering::SeqCst);
         self.inner.shutdown.cancel();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while Instant::now() < deadline && self.inner.lock().items.iter().any(|i| i.run.is_some()) {
-            tokio::time::sleep(Duration::from_millis(20)).await;
+        // A transfer normally observes cancellation at its next network or
+        // disk boundary. Keep shutdown bounded nevertheless: a wedged driver,
+        // filesystem, or third-party protocol implementation must not hang the
+        // front-end forever or prevent the final state from being written.
+        let drained = tokio::time::timeout(Duration::from_secs(10), async {
+            while self.inner.lock().items.iter().any(|i| i.run.is_some()) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .is_ok();
+        if !drained {
+            let mut state = self.inner.lock();
+            for item in &mut state.items {
+                if item.run.is_some() && item.rec.status.is_active() {
+                    // Do not clear `run`: the supervisor may still be draining
+                    // and must retain ownership of the partial file. Marking
+                    // the durable state queued makes the next process start
+                    // recover it once the old process is gone.
+                    item.rec.status = Status::Queued;
+                }
+            }
+            state.dirty = true;
+            *self.inner.save_error.lock_ok() = Some(
+                "shutdown timed out while waiting for a download task; active downloads were queued for recovery"
+                    .into(),
+            );
         }
-        self.inner.persist(true);
+        let inner = Arc::clone(&self.inner);
+        if let Err(e) = tokio::task::spawn_blocking(move || inner.persist(true)).await {
+            *self.inner.save_error.lock_ok() = Some(format!("could not save during shutdown: {e}"));
+        }
     }
 }
 
@@ -1693,6 +1829,15 @@ impl Inner {
                 break;
             }
             let item = &st.items[i];
+            // A removed transfer still owns its partial file until its workers
+            // and final checkpoint have drained. Re-adding must wait for it.
+            if st.items.iter().any(|other| {
+                other.rec.id != item.rec.id
+                    && other.rec.url == item.rec.url
+                    && other.run.as_ref().is_some_and(|run| matches!(run.on_stop, AfterStop::Remove { .. }))
+            }) {
+                continue;
+            }
             let queue = item.rec.queue;
             let cap = caps.get(&queue).copied().unwrap_or(0);
             if cap > 0 && per_queue.get(&queue).copied().unwrap_or(0) >= cap {
@@ -1732,16 +1877,34 @@ impl Inner {
                 return;
             }
         };
+        let mut config = self.config();
+        let (client, links) = if let Some(proxy) = &item.rec.options.proxy {
+            config.proxy = Some(proxy.clone());
+            let client = match build_client(&config) {
+                Ok(client) => client,
+                Err(e) => {
+                    item.rec.error =
+                        Some(format!("Could not use this download's proxy. Check the proxy settings and retry. {e}"));
+                    self.set_status(item, Status::Failed);
+                    return;
+                }
+            };
+            let links = Arc::new(build_pool(&config, &client));
+            (client, links)
+        } else {
+            (self.client.read_ok().clone(), self.current_links())
+        };
         let id = item.rec.id;
         let shared = Arc::new(Shared::new(item.rec.options.speed_limit));
         let cancel = self.shutdown.child_token();
         let job = Job {
             url,
             options: item.rec.options.clone(),
-            config: self.config(),
-            client: self.client.read_ok().clone(),
-            links: self.current_links(),
+            config,
+            client,
+            links,
             global_limiter: Arc::clone(&self.global_limiter),
+            connection_budget: Arc::clone(&self.connection_budget),
             queue_limiter: self.queue_limiter(item.rec.queue),
             shared: Arc::clone(&shared),
             cancel: cancel.clone(),
@@ -1755,8 +1918,13 @@ impl Inner {
         self.set_status(item, Status::Connecting);
 
         let inner = Arc::clone(self);
+        let transfer = self.runtime.spawn(task::run(job));
         self.runtime.spawn(async move {
-            let outcome = task::run(job).await;
+            let outcome = transfer.await.unwrap_or_else(|e| {
+                Outcome::Failed(Error::Io(format!(
+                    "the download task stopped unexpectedly ({e}); retry the download to continue"
+                )))
+            });
             inner.finish(id, outcome);
         });
     }
@@ -1786,6 +1954,7 @@ impl Inner {
             item.speed = 0.0;
             item.connections = 0;
             item.reconnecting = 0;
+            item.rec.resumable = run.shared.resumable.load(Ordering::Relaxed);
 
             let mut completed = false;
             let mut failed = false;
@@ -1912,10 +2081,8 @@ impl Inner {
                 // Best effort, in the background: a slow scanner mustn't hold up the queue.
                 let inner = Arc::clone(self);
                 self.runtime.spawn_blocking(move || {
-                    if let Some(command) = command {
-                        let _ = util::run_after_download(&command, &path, &url);
-                    }
-                    let report = crate::run_rules(&rules, &path, &url, category, size);
+                    let report =
+                        crate::actions::run_post_actions(command.as_deref(), &rules, &path, &url, category, size);
                     if !report.outcomes.is_empty() || !report.tags.is_empty() {
                         inner.apply_report(id, report);
                     }
@@ -2042,10 +2209,14 @@ impl Inner {
         {
             let (inner, path) = (Arc::clone(self), target.to_path_buf());
             self.runtime.spawn_blocking(move || {
-                if let Some(command) = &config.on_complete_command {
-                    let _ = util::run_after_download(command, &path, &url);
-                }
-                let report = crate::run_rules(&config.post_actions, &path, &url, category, size);
+                let report = crate::actions::run_post_actions(
+                    config.on_complete_command.as_deref(),
+                    &config.post_actions,
+                    &path,
+                    &url,
+                    category,
+                    size,
+                );
                 if !report.outcomes.is_empty() || !report.tags.is_empty() {
                     inner.apply_report(video_id, report);
                 }
@@ -2059,6 +2230,15 @@ impl Inner {
         {
             let mut st = self.lock();
             let moved = report.new_path.clone();
+            if let Some(failed) = report.outcomes.iter().find(|outcome| !outcome.ok)
+                && let Some(item) = st.items.iter_mut().find(|item| item.rec.id == id)
+            {
+                item.rec.error = Some(format!(
+                    "The download finished, but {} failed. Check the action settings and run it again. {}",
+                    failed.rule, failed.message
+                ));
+                st.dirty = true;
+            }
             if let (Some(path), Some(item)) = (&moved, st.items.iter_mut().find(|i| i.rec.id == id)) {
                 item.rec.path = path.clone();
                 item.rec.file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -2074,11 +2254,12 @@ impl Inner {
                         entry.tags.push(tag);
                     }
                 }
-                entry.notes = report
-                    .outcomes
-                    .iter()
-                    .map(|o| format!("{} {}: {}", if o.ok { "✓" } else { "✗" }, o.rule, o.message))
-                    .collect();
+                entry.notes.extend(
+                    report
+                        .outcomes
+                        .iter()
+                        .map(|o| format!("{} {}: {}", if o.ok { "✓" } else { "✗" }, o.rule, o.message)),
+                );
                 st.log_dirty = true;
                 st.log_gen += 1;
             }
@@ -2324,9 +2505,10 @@ impl Hooks for EngineHooks {
             let candidate = dir.join(&name);
             let resumable_here = !reserved.iter().any(|r| crate::fsio::same_path(r, &candidate))
                 && part_path(&candidate).exists()
-                && ControlFile::load(&meta_path(&candidate)).is_some_and(|c| {
-                    c.url == rec.url || c.matches(probe.total, probe.etag.as_deref(), probe.last_modified.as_deref())
-                });
+                && (ControlFile::load(&meta_path(&candidate)).is_some_and(|c| {
+                    c.is_source(&rec.url)
+                        || c.matches(probe.total, probe.etag.as_deref(), probe.last_modified.as_deref())
+                }) || crate::hls::matches_meta(&meta_path(&candidate), &rec.url));
             rec.path = if resumable_here {
                 candidate
             } else {
@@ -2340,6 +2522,17 @@ impl Hooks for EngineHooks {
             rec.path_locked = true;
         }
         rec.path.clone()
+    }
+
+    fn on_notice(&self, message: &str) {
+        let mut state = self.inner.lock();
+        if let Some(item) = state.items.iter_mut().find(|item| item.rec.id == self.id) {
+            if item.rec.notices.len() >= 10 {
+                item.rec.notices.remove(0);
+            }
+            item.rec.notices.push(message.to_owned());
+            state.dirty = true;
+        }
     }
 
     fn on_status(&self, status: Status) {
@@ -2401,6 +2594,7 @@ fn reset_for_restart(item: &mut Item) {
     rec.downloaded = 0;
     rec.total = None;
     rec.error = None;
+    rec.notices.clear();
     rec.finished_at = None;
     rec.checksum_verified = false;
     rec.active_secs = 0.0;
@@ -2572,6 +2766,35 @@ fn usable_links<'a>(
     usable
 }
 
+fn validate_options(options: &DownloadOptions) -> Result<(), Error> {
+    for (name, value) in &options.headers {
+        HeaderName::from_bytes(name.as_bytes())
+            .map_err(|_| Error::InvalidUrl("a custom header name is invalid; edit Headers and try again".into()))?;
+        HeaderValue::from_str(value).map_err(|_| {
+            Error::InvalidUrl("a custom header value contains invalid characters; edit Headers and try again".into())
+        })?;
+    }
+    for value in [&options.referrer, &options.user_agent].into_iter().flatten() {
+        HeaderValue::from_str(value)
+            .map_err(|_| Error::InvalidUrl("the referrer or user agent contains invalid characters".into()))?;
+    }
+    if let Some(proxy) = &options.proxy {
+        let parsed = Url::parse(proxy).map_err(|_| {
+            Error::InvalidUrl(
+                "the proxy URL is invalid; enter http://, https:// or socks5:// followed by a host".into(),
+            )
+        })?;
+        if !matches!(parsed.scheme(), "http" | "https" | "socks5" | "socks5h") || parsed.host_str().is_none() {
+            return Err(Error::InvalidUrl("the proxy must use HTTP, HTTPS or SOCKS5 and include a host".into()));
+        }
+    }
+    Ok(())
+}
+
+fn redirect_allowed(from: &Url, to: &Url) -> bool {
+    matches!(to.scheme(), "http" | "https") && (from.scheme() != "https" || to.scheme() == "https")
+}
+
 fn build_client(config: &Config) -> Result<Client, Error> {
     build_client_for(config, None)
 }
@@ -2588,7 +2811,18 @@ fn build_client_for(config: &Config, local: Option<std::net::IpAddr>) -> Result<
         .tcp_nodelay(true)
         .tcp_keepalive(Duration::from_secs(30))
         .pool_max_idle_per_host(64)
-        .redirect(reqwest::redirect::Policy::limited(16))
+        .redirect(reqwest::redirect::Policy::custom({
+            let maximum = config.max_redirects;
+            move |attempt| {
+                if attempt.previous().len() >= maximum {
+                    return attempt.error("the redirect limit was reached");
+                }
+                if attempt.previous().last().is_some_and(|from| !redirect_allowed(from, attempt.url())) {
+                    return attempt.error("the server tried an unsupported or insecure protocol redirect");
+                }
+                attempt.follow()
+            }
+        }))
         .tls_danger_accept_invalid_certs(config.insecure_tls);
     if let Some(addr) = local {
         builder = builder.local_address(addr);
@@ -2622,7 +2856,7 @@ fn history_entry(rec: &Record, default_connections: usize) -> HistoryEntry {
         connections: rec.options.connections.unwrap_or(default_connections),
         checksum_verified: rec.checksum_verified,
         tags: Vec::new(),
-        notes: Vec::new(),
+        notes: rec.notices.clone(),
     }
 }
 

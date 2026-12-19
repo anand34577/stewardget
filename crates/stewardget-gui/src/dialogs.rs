@@ -91,6 +91,7 @@ type CheckResult = Arc<Mutex<Option<Result<LinkInfo, String>>>>;
 
 struct LinkCheck {
     url: String,
+    options: DownloadOptions,
     since: Instant,
     started: bool,
     result: CheckResult,
@@ -107,6 +108,8 @@ pub struct AddDialog {
     checksum: String,
     referrer: String,
     headers: String,
+    proxy: String,
+    allow_empty: bool,
     mirrors: String,
     advanced: bool,
     duplicates: Duplicates,
@@ -135,6 +138,8 @@ impl AddDialog {
             checksum: String::new(),
             referrer: String::new(),
             headers: String::new(),
+            proxy: String::new(),
+            allow_empty: false,
             mirrors: String::new(),
             advanced: false,
             duplicates: Duplicates::Skip,
@@ -199,6 +204,8 @@ impl AddDialog {
             connections: (self.connections != self.default_connections).then_some(self.connections),
             speed_limit,
             headers: self.headers()?,
+            proxy: Some(self.proxy.trim().to_owned()).filter(|p| !p.is_empty()),
+            allow_empty: self.allow_empty,
             checksum,
             referrer: Some(self.referrer.trim().to_owned()).filter(|r| !r.is_empty()),
             user_agent: None,
@@ -249,19 +256,32 @@ impl StewardGetApp {
             dialog.check = None;
             return;
         };
-        if dialog.check.as_ref().is_none_or(|c| &c.url != url) {
-            dialog.check =
-                Some(LinkCheck { url: url.clone(), since: Instant::now(), started: false, result: Arc::default() });
+        let options = DownloadOptions {
+            headers: match dialog.headers() {
+                Ok(headers) => headers,
+                Err(error) => {
+                    dialog.error = Some(error);
+                    dialog.check = None;
+                    return;
+                }
+            },
+            proxy: Some(dialog.proxy.trim().to_owned()).filter(|proxy| !proxy.is_empty()),
+            referrer: Some(dialog.referrer.trim().to_owned()).filter(|value| !value.is_empty()),
+            ..Default::default()
+        };
+        if dialog.check.as_ref().is_none_or(|check| &check.url != url || check.options != options) {
+            dialog.check = Some(LinkCheck {
+                url: url.clone(),
+                options: options.clone(),
+                since: Instant::now(),
+                started: false,
+                result: Arc::default(),
+            });
         }
-        let check = dialog.check.as_mut().unwrap();
+        let Some(check) = dialog.check.as_mut() else { return };
         if !check.started && check.since.elapsed() > Duration::from_millis(450) {
             check.started = true;
             let (engine, url, slot) = (self.engine.clone(), url.clone(), Arc::clone(&check.result));
-            let options = DownloadOptions {
-                headers: dialog.headers().unwrap_or_default(),
-                referrer: Some(dialog.referrer.trim().to_owned()).filter(|r| !r.is_empty()),
-                ..Default::default()
-            };
             self.runtime.spawn(async move {
                 let result = engine.check_link(&url, &options).await.map_err(|e| capitalize(&e.to_string()));
                 *slot.lock_ok() = Some(result);
@@ -470,8 +490,8 @@ impl StewardGetApp {
                 ui.horizontal(|ui| {
                     ui.add_space(LABEL_W + ui.spacing().item_spacing.x);
                     let short = size.is_some_and(|s| s > free);
-                    let text = if short {
-                        format!("Not enough space: {} free, {} needed", format_bytes(free), format_bytes(size.unwrap()))
+                    let text = if let Some(needed) = size.filter(|s| *s > free) {
+                        format!("Not enough space: {} free, {} needed", format_bytes(free), format_bytes(needed))
                     } else {
                         format!("{} free on this drive", format_bytes(free))
                     };
@@ -531,6 +551,9 @@ Connections are shared across all of them.",
                             .desired_width(f32::INFINITY),
                     );
                 });
+                widgets::form_row(ui, LABEL_W, "Proxy", &p, |ui| {
+                    ui.add(widgets::input(&mut dialog.proxy).password(true).hint_text("Global proxy, or enter a proxy URL").desired_width(f32::INFINITY));
+                });
                 widgets::form_row(ui, LABEL_W, "Headers", &p, |ui| {
                     ui.add(
                         widgets::input_multiline(&mut dialog.headers)
@@ -539,6 +562,9 @@ Connections are shared across all of them.",
                             .desired_width(f32::INFINITY),
                     );
                 });
+            }
+            if dialog.checked().is_some_and(|result| result.as_ref().is_ok_and(|info| info.size == Some(0))) {
+                ui.checkbox(&mut dialog.allow_empty, "The server offers an empty file. Allow saving it.");
             }
             if let Some(err) = &dialog.error {
                 ui.add_space(6.0);
@@ -594,6 +620,7 @@ Connections are shared across all of them.",
             return;
         }
         if let Some(paused) = submit {
+            dialog.error = None;
             let wanted: Vec<String> = match dialog.duplicates {
                 _ if conflict.is_some() => links.clone(),
                 Duplicates::Skip => links.iter().filter(|l| !existing.iter().any(|d| &d.url == *l)).cloned().collect(),
@@ -601,6 +628,13 @@ Connections are shared across all of them.",
             };
             match dialog.build(&wanted, paused) {
                 Ok(requests) => {
+                    if let Some(error) =
+                        requests.iter().find_map(|request| stewardget_core::Engine::validate_download(request).err())
+                    {
+                        dialog.error = Some(capitalize(&error.to_string()));
+                        self.add = Some(dialog);
+                        return;
+                    }
                     let mut ids = Vec::new();
                     for req in requests {
                         match self.engine.add(req) {
@@ -628,7 +662,9 @@ Connections are shared across all of them.",
                         self.page = Page::Downloads;
                         self.filter = ListFilter::All;
                         self.selection = ids.into_iter().collect();
-                        return;
+                        if dialog.error.is_none() {
+                            return;
+                        }
                     }
                 }
                 Err(e) => dialog.error = Some(e),
@@ -854,6 +890,8 @@ pub struct PropertiesDialog {
     referrer: String,
     user_agent: String,
     headers: String,
+    proxy: String,
+    allow_empty: bool,
     mirrors: String,
     error: Option<String>,
     /// Saving is moving the file in the background; its result lands here.
@@ -878,6 +916,8 @@ impl PropertiesDialog {
             referrer: o.referrer.clone().unwrap_or_default(),
             user_agent: o.user_agent.clone().unwrap_or_default(),
             headers: o.headers.iter().map(|(k, v)| format!("{k}: {v}\n")).collect::<String>().trim_end().to_owned(),
+            proxy: o.proxy.clone().unwrap_or_default(),
+            allow_empty: o.allow_empty,
             mirrors: o.mirrors.join(
                 "
 ",
@@ -907,6 +947,8 @@ impl PropertiesDialog {
                 .then_some(self.connections),
             speed_limit,
             headers,
+            proxy: Some(self.proxy.trim().to_owned()).filter(|p| !p.is_empty()),
+            allow_empty: self.allow_empty,
             checksum,
             referrer: Some(self.referrer.trim().to_owned()).filter(|r| !r.is_empty()),
             user_agent: Some(self.user_agent.trim().to_owned()).filter(|r| !r.is_empty()),
@@ -993,6 +1035,15 @@ impl StewardGetApp {
                     widgets::input_multiline(&mut d.mirrors)
                         .hint_text("Other links to the same file, one per line")
                         .desired_rows(2)
+                        .desired_width(f32::INFINITY),
+                );
+            });
+            ui.checkbox(&mut d.allow_empty, "Allow empty file (the server may return zero bytes)");
+            widgets::form_row(ui, LABEL_W, "Proxy", &p, |ui| {
+                ui.add(
+                    widgets::input(&mut d.proxy)
+                        .password(true)
+                        .hint_text("Global proxy, or enter a proxy URL")
                         .desired_width(f32::INFINITY),
                 );
             });

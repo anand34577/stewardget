@@ -405,6 +405,14 @@ impl StewardGetApp {
                 if self.selection.contains(&d.id) { self.selection.iter().copied().collect() } else { vec![d.id] };
             egui::DragAndDrop::set_payload(ui.ctx(), DraggedDownloads(ids));
         }
+        if let Some(payload) = response.dnd_release_payload::<DraggedDownloads>() {
+            let result = self.engine.reorder_before(&payload.0, d.id);
+            if result.is_ok() {
+                self.table.sort = SortKey::Queue;
+                self.table.ascending = true;
+            }
+            self.report(result);
+        }
         let selected = self.selection.contains(&d.id);
         let painter = ui.painter().clone();
         let band = rect.shrink2(vec2(ROW_INSET, 1.0));
@@ -784,6 +792,15 @@ impl StewardGetApp {
                 if self.selection.contains(&d.id) { self.selection.iter().copied().collect() } else { vec![d.id] };
             egui::DragAndDrop::set_payload(ui.ctx(), DraggedDownloads(ids));
         }
+        if let Some(payload) = response.dnd_release_payload::<DraggedDownloads>() {
+            let result = self.engine.reorder_before(&payload.0, d.id);
+            if result.is_ok() {
+                self.table.sort = SortKey::Queue;
+                self.table.ascending = true;
+            }
+            self.report(result);
+        }
+
         let selected = self.selection.contains(&d.id);
         let hovered = response.hovered();
         let painter = ui.painter().clone();
@@ -1236,6 +1253,10 @@ pub fn status_label(d: &DownloadView, p: &Palette) -> (String, Color32) {
     {
         return ("Renewing link\u{2026}".into(), p.accent);
     }
+    if d.status == Status::Completed && d.error.as_deref().is_some_and(|e| e.starts_with("The download finished, but"))
+    {
+        return ("Action failed".into(), p.yellow);
+    }
     if d.status == Status::Completed && d.error.as_deref().is_some_and(|e| e.starts_with("could not join")) {
         return ("Not joined".into(), p.red);
     }
@@ -1310,7 +1331,9 @@ pub fn problem_hint(kind: Problem, error: &str) -> &'static str {
         Problem::DiskFull => "Free up space or move the download to another drive, then retry.",
         Problem::Checksum => "The file is corrupt or the checksum is wrong. Start over, or edit the checksum.",
         Problem::Other => {
-            if error.contains("timed out") || error.contains("network error") {
+            if error.contains("file is locked") {
+                "Close the program using this file, or wait for antivirus scanning to finish, then retry."
+            } else if error.contains("timed out") || error.contains("network error") {
                 "Check your internet connection (or proxy settings), then press Resume."
             } else if error.contains("server is busy") {
                 "The server asked for a pause. StewardGet will try again by itself."

@@ -73,6 +73,15 @@ jobs:
           toolchain: stable
       - name: System libraries
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS
+        run: sudo apt-get update && sudo apt-get install -y $LINUX_DEPS gnome-keyring dbus-x11
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-      - run: cargo test --workspace --locked
+      - name: Tests with the platform credential service
+        if: runner.os == 'Linux'
+        run: |
+          dbus-run-session -- sh -c '
+            printf "stewardget-ci\n" | gnome-keyring-daemon --unlock --components=secrets
+            cargo test --workspace --locked
+          '
+      - name: Tests
+        if: runner.os != 'Linux'
+        run: cargo test --workspace --locked

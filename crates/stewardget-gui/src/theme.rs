@@ -160,7 +160,7 @@ impl Palette {
         let (a, b) = accent_colors(accent, p.dark);
         p.accent = a;
         p.accent2 = b;
-        p.on_accent = if luminance(a) > 0.55 { rgb(17, 20, 28) } else { Color32::WHITE };
+        p.on_accent = if luminance(a) > 0.179 { Color32::BLACK } else { Color32::WHITE };
         p
     }
 
@@ -391,18 +391,22 @@ fn accent_colors(accent: Accent, dark: bool) -> (Color32, Color32) {
         (Accent::Blue, true) => (rgb(84, 142, 255), rgb(99, 102, 241)),
         (Accent::Blue, false) => (rgb(37, 99, 235), rgb(79, 70, 229)),
         (Accent::Teal, true) => (rgb(45, 212, 191), rgb(56, 189, 248)),
-        (Accent::Teal, false) => (rgb(13, 148, 136), rgb(8, 145, 178)),
+        (Accent::Teal, false) => (rgb(10, 120, 110), rgb(7, 120, 148)),
         (Accent::Green, true) => (rgb(74, 222, 128), rgb(45, 212, 191)),
-        (Accent::Green, false) => (rgb(22, 163, 74), rgb(13, 148, 136)),
+        (Accent::Green, false) => (rgb(20, 128, 60), rgb(10, 120, 110)),
         (Accent::Amber, true) => (rgb(251, 191, 36), rgb(251, 146, 60)),
-        (Accent::Amber, false) => (rgb(217, 119, 6), rgb(234, 88, 12)),
+        (Accent::Amber, false) => (rgb(180, 92, 5), rgb(194, 65, 12)),
         (Accent::Rose, true) => (rgb(251, 113, 133), rgb(244, 114, 182)),
         (Accent::Rose, false) => (rgb(225, 29, 72), rgb(219, 39, 119)),
     }
 }
 
 fn luminance(c: Color32) -> f32 {
-    (0.2126 * c.r() as f32 + 0.7152 * c.g() as f32 + 0.0722 * c.b() as f32) / 255.0
+    let linear = |v: u8| {
+        let v = v as f32 / 255.0;
+        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * linear(c.r()) + 0.7152 * linear(c.g()) + 0.0722 * linear(c.b())
 }
 
 /// The semibold Inter family, for titles and emphasis.
@@ -465,7 +469,7 @@ mod tests {
                     let body = contrast(p.text, bg);
                     let dim = contrast(p.text_dim, bg);
                     assert!(body >= 7.0, "{theme:?}/{accent:?}: text on {name} is {body:.1}:1");
-                    assert!(dim >= 3.5, "{theme:?}/{accent:?}: dim text on {name} is {dim:.1}:1");
+                    assert!(dim >= 4.5, "{theme:?}/{accent:?}: dim text on {name} is {dim:.1}:1");
                 }
                 // Category icons sit on a tint of themselves on a card.
                 for c in Category::ALL {
@@ -475,10 +479,10 @@ mod tests {
                     assert!(k >= 3.0, "{theme:?}/{accent:?}: {c:?} icon on its tint is {k:.1}:1");
                 }
                 let on = contrast(p.on_accent, p.accent);
-                assert!(on >= 3.0, "{theme:?}/{accent:?}: text on the accent is {on:.1}:1");
+                assert!(on >= 4.5, "{theme:?}/{accent:?}: text on the accent is {on:.1}:1");
                 // Primary buttons run into the gradient's lighter end.
                 let end = contrast(p.on_accent, p.gradient().1);
-                assert!(end >= 3.0, "{theme:?}/{accent:?}: text on the gradient's end is {end:.1}:1");
+                assert!(end >= 4.5, "{theme:?}/{accent:?}: text on the gradient's end is {end:.1}:1");
             }
         }
     }

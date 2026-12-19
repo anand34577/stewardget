@@ -22,6 +22,9 @@ Areas that matter most:
 - The installers and install scripts: they must verify what they download and must not change
   anything they don't undo on uninstall.
 - Handling of untrusted input from servers: file names, headers, and redirects.
+- Stored credentials. They are encrypted when the system has a usable credential store, and are
+  plain text in owner-only files otherwise and in portable folders. Encryption protects copies of
+  the files, not against programs already running as you.
 - Anything that could write outside the chosen download folder.
 
 StewardGet has no telemetry and makes no network requests besides the downloads you start, unless you turn on the optional update check (Settings › Privacy & data), which asks GitHub's public release page for the newest version number and sends nothing about you. If you
