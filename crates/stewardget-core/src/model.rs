@@ -69,6 +69,10 @@ pub struct DownloadOptions {
     pub speed_limit: u64,
     /// Extra request headers (cookies, auth, referer…).
     pub headers: Vec<(String, String)>,
+    /// Explicit permission to save an empty response after the size warning.
+    pub allow_empty: bool,
+    /// Proxy override for this download. None uses the global proxy.
+    pub proxy: Option<String>,
     /// Verify the finished file against this digest.
     pub checksum: Option<Checksum>,
     /// Page the download was started from; sent as `Referer` and used to
@@ -187,6 +191,8 @@ pub struct DownloadView {
     pub connections: usize,
     /// Connections waiting to retry after a network error.
     pub reconnecting: usize,
+    pub reconnect_attempt: usize,
+    pub reconnect_limit: usize,
     /// Seconds spent transferring (not queued or paused), for "finished in".
     pub active_secs: u64,
     pub resumable: bool,
@@ -195,6 +201,7 @@ pub struct DownloadView {
     /// running downloads carry them; [`crate::Engine::download`] always does.
     pub history: Vec<f32>,
     pub error: Option<String>,
+    pub notices: Vec<String>,
     pub added_at: u64,
     pub finished_at: Option<u64>,
     pub options: DownloadOptions,

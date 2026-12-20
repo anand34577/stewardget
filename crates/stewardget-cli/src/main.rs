@@ -139,6 +139,9 @@ pub struct GetArgs {
     /// Global speed limit, e.g. `500k`, `2M`.
     #[arg(short, long, value_name = "RATE", value_parser = parse_rate)]
     pub limit: Option<u64>,
+    /// Confirm saving a response with a zero-byte Content-Length.
+    #[arg(long)]
+    pub allow_empty: bool,
     /// Expected checksum: `sha256:<hex>` (also md5, sha1, sha512).
     #[arg(long, value_name = "ALGO:HEX")]
     pub checksum: Option<stewardget_core::Checksum>,
@@ -276,7 +279,7 @@ fn runtime() -> anyhow::Result<tokio::runtime::Runtime> {
 
 /// Queues URLs in the running StewardGet through its local API.
 fn add(urls: &[String], referrer: Option<&str>, queue: Option<&str>, paused: bool, ask: bool) -> anyhow::Result<()> {
-    let config = EngineOptions::peek_config(&EngineOptions::default_data_dir()).unwrap_or_default().sanitized();
+    let config = EngineOptions::try_peek_config(&EngineOptions::default_data_dir())?.unwrap_or_default().sanitized();
     let queue = match queue {
         None => None,
         Some(name) => Some(
@@ -317,8 +320,8 @@ fn add(urls: &[String], referrer: Option<&str>, queue: Option<&str>, paused: boo
 
 fn queues() -> anyhow::Result<()> {
     let dir = EngineOptions::default_data_dir();
-    let config = EngineOptions::peek_config(&dir).unwrap_or_default().sanitized();
-    let downloads = EngineOptions::peek_downloads(&dir);
+    let config = EngineOptions::try_peek_config(&dir)?.unwrap_or_default().sanitized();
+    let downloads = EngineOptions::try_peek_downloads(&dir)?;
     println!("{:<24} {:>9}  {:>11}  SCHEDULE", "QUEUE", "DOWNLOADS", "AT ONCE");
     for q in &config.queues {
         let count = downloads.iter().filter(|d| config.queue(d.queue).id == q.id).count();
@@ -337,7 +340,7 @@ fn queues() -> anyhow::Result<()> {
 }
 
 async fn grab(url: &str, depth: u8, ext: Vec<String>, other_sites: bool, add: bool) -> anyhow::Result<()> {
-    let config = running_config();
+    let config = running_config()?;
     let engine = stewardget_core::Engine::start(EngineOptions::in_memory().with_config(config.clone()))?;
     let options = stewardget_core::GrabOptions {
         depth,
@@ -377,13 +380,13 @@ async fn grab(url: &str, depth: u8, ext: Vec<String>, other_sites: bool, add: bo
     Ok(())
 }
 
-fn running_config() -> stewardget_core::Config {
-    EngineOptions::peek_config(&EngineOptions::default_data_dir()).unwrap_or_default().sanitized()
+fn running_config() -> anyhow::Result<stewardget_core::Config> {
+    Ok(EngineOptions::try_peek_config(&EngineOptions::default_data_dir())?.unwrap_or_default().sanitized())
 }
 
 /// One request to the running app; the reply body.
 fn api_call(method: &str, path: &str, body: &str) -> anyhow::Result<String> {
-    stewardget_core::remote::api(&running_config(), method, path, body).map_err(|e| match e {
+    stewardget_core::remote::api(&running_config()?, method, path, body).map_err(|e| match e {
         stewardget_core::remote::RemoteError::NotRunning(_) => {
             anyhow::anyhow!("{e}. Start `stewardget-gui`, `stewardget` or `stewardget serve` (no window) first.")
         }
@@ -406,7 +409,7 @@ fn control(action: &str, target: &str) -> anyhow::Result<()> {
 /// Bridges an MCP client on stdin/stdout to the running app.
 fn mcp(print_config: bool) -> anyhow::Result<()> {
     use std::io::{BufRead, Write};
-    let config = running_config();
+    let config = running_config()?;
     if print_config {
         let exe = std::env::current_exe()?;
         println!(
@@ -459,11 +462,11 @@ MCP is switched off. Turn it on in StewardGet's Settings › AI & automation fir
 fn list(json: bool) -> anyhow::Result<()> {
     if json {
         // Live data from the running app; the saved list when it is closed.
-        let live = stewardget_core::remote::api(&running_config(), "GET", "/api/v1/downloads", "");
+        let live = stewardget_core::remote::api(&running_config()?, "GET", "/api/v1/downloads", "");
         let text = match live {
             Ok(text) => text,
             Err(_) => serde_json::to_string(
-                &EngineOptions::peek_downloads(&EngineOptions::default_data_dir())
+                &EngineOptions::try_peek_downloads(&EngineOptions::default_data_dir())?
                     .iter()
                     .map(|d| {
                         serde_json::json!({
@@ -478,7 +481,7 @@ fn list(json: bool) -> anyhow::Result<()> {
         println!("{text}");
         return Ok(());
     }
-    let downloads = EngineOptions::peek_downloads(&EngineOptions::default_data_dir());
+    let downloads = EngineOptions::try_peek_downloads(&EngineOptions::default_data_dir())?;
     if downloads.is_empty() {
         println!(
             "No downloads yet. Start the dashboard with `stewardget` or download directly with `stewardget get <URL>`."
@@ -501,7 +504,7 @@ fn list(json: bool) -> anyhow::Result<()> {
 }
 
 fn stats() -> anyhow::Result<()> {
-    let s = EngineOptions::peek_stats(&EngineOptions::default_data_dir()).unwrap_or_default();
+    let s = EngineOptions::try_peek_stats(&EngineOptions::default_data_dir())?.unwrap_or_default();
     let now = stewardget_core::util::now_unix();
     println!("\x1b[1mStewardGet statistics\x1b[0m  (stored locally, never shared)\n");
     println!("  Downloaded      {}", format_bytes(s.total_bytes));
@@ -529,7 +532,7 @@ fn stats() -> anyhow::Result<()> {
 
 fn config() -> anyhow::Result<()> {
     let dir = EngineOptions::default_data_dir();
-    let mut config = EngineOptions::peek_config(&dir).unwrap_or_default();
+    let mut config = EngineOptions::try_peek_config(&dir)?.unwrap_or_default();
     // This output gets pasted into bug reports: keep the secrets out of it.
     for secret in [&mut config.control_token, &mut config.api_token, &mut config.mcp_token] {
         if secret.is_some() {

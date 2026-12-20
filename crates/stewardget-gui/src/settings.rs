@@ -90,6 +90,7 @@ impl StewardGetApp {
         let p = self.palette;
         let mut draft = self.settings_draft.take().unwrap_or_else(|| self.engine.config());
         let saved = self.engine.config();
+        let original = self.settings_base.get_or_insert_with(|| saved.clone()).clone();
         let dirty = draft != saved;
 
         egui::Frame::new().inner_margin(Margin::symmetric(20, 16)).show(ui, |ui| {
@@ -97,9 +98,11 @@ impl StewardGetApp {
                 ui.label(RichText::new("Settings").size(theme::size::XL + 2.0).family(theme::semi()).color(p.text));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if widgets::button(ui, ButtonKind::Primary, Some(Icon::Check), "Save", dirty, &p).clicked() {
-                        match self.engine.update_config(draft.clone()) {
+                        match self.engine.update_config_changes(&original, draft.clone()) {
                             Ok(()) => {
+                                self.settings_auto_error = None;
                                 draft = self.engine.config();
+                                self.settings_base = Some(draft.clone());
                                 self.apply_appearance(ui.ctx());
                                 let green = self.palette.green;
                                 self.toast("Settings saved", green);
@@ -112,15 +115,23 @@ impl StewardGetApp {
                     }
                     if widgets::button(ui, ButtonKind::Ghost, None, "Discard", dirty, &p).clicked() {
                         draft = saved.clone();
+                        self.settings_base = Some(saved.clone());
                     }
-                    if widgets::button(ui, ButtonKind::Tool, Some(Icon::Retry), "Defaults", true, &p)
-                        .on_hover_text("Reset every setting (your download folder is kept). Nothing is saved until you click Save.")
-                        .clicked()
+                    if widgets::button(
+                        ui,
+                        ButtonKind::Tool,
+                        Some(Icon::Retry),
+                        "Restore section",
+                        self.settings_tab != Tab::About,
+                        &p,
+                    )
+                    .on_hover_text("Restore the current section to its defaults. Your categories and queues are kept.")
+                    .clicked()
                     {
-                        draft = Config { download_dir: draft.download_dir.clone(), ..Config::default() };
+                        restore_section(&mut draft, self.settings_tab);
                     }
                     if dirty {
-                        ui.label(RichText::new("Unsaved changes").size(12.5).color(p.yellow));
+                        ui.label(RichText::new("Editing changes").size(12.5).color(p.yellow));
                     }
                 });
             });
@@ -182,6 +193,34 @@ impl StewardGetApp {
                 ui.allocate_rect(full, Sense::hover());
             }
         });
+        // Focus on a button or slider must not prevent applying its change.
+        let editing_text = ui
+            .ctx()
+            .memory(|memory| memory.focused())
+            .is_some_and(|id| egui::TextEdit::load_state(ui.ctx(), id).is_some());
+        // Commit completed edits. Text remains a draft while its input has focus.
+        if draft != saved
+            && !editing_text
+            && !ui.input(|i| i.pointer.any_down())
+            && self.settings_last_attempt.as_ref() != Some(&draft)
+        {
+            self.settings_last_attempt = Some(draft.clone());
+            match self.engine.update_config_changes(&original, draft.clone()) {
+                Ok(()) => {
+                    draft = self.engine.config();
+                    self.settings_base = Some(draft.clone());
+                    self.settings_auto_error = None;
+                    self.apply_appearance(ui.ctx());
+                }
+                Err(e) => {
+                    self.settings_auto_error =
+                        Some(format!("Could not save settings. Check the values and choose Save to retry. {e}"))
+                }
+            }
+        }
+        if let Some(error) = &self.settings_auto_error {
+            ui.label(RichText::new(error).color(self.palette.red));
+        }
         self.settings_draft = Some(draft);
     }
 
@@ -426,7 +465,7 @@ impl StewardGetApp {
             Tab::Connection => {
                 section(ui, &p, "Queue", |ui| {
                     row(ui, &p, "Simultaneous downloads", "How many files transfer at the same time.", |ui| {
-                        widgets::slider(ui, &mut draft.max_concurrent, 1..=16, "", None, &p);
+                        widgets::slider(ui, &mut draft.max_concurrent, 1..=50, "", None, &p);
                     });
                     row(ui, &p, "Global speed limit", "For example 2M or 500k. Leave empty for unlimited.", |ui| {
                         widgets::speed_input(ui, "global", &mut draft.speed_limit, 150.0);
@@ -570,6 +609,15 @@ impl StewardGetApp {
                 self.actions_section(ui, draft);
             }
             Tab::Network => section(ui, &p, "Network", |ui| {
+                row(
+                    ui,
+                    &p,
+                    "Redirect limit",
+                    "Stops redirect loops. HTTPS links cannot redirect to insecure protocols.",
+                    |ui| {
+                        widgets::slider(ui, &mut draft.max_redirects, 1..=50, "", None, &p);
+                    },
+                );
                 row(ui, &p, "Connect timeout", "Seconds to wait for a server to accept a connection.", |ui| {
                     widgets::slider(ui, &mut draft.connect_timeout_secs, 3..=120, " s", None, &p);
                 });
@@ -1397,4 +1445,64 @@ fn step(ui: &mut Ui, p: &Palette, n: &mut usize, text: &str, add: impl FnOnce(&m
         });
     });
     ui.add_space(5.0);
+}
+
+/// Reset only this section so restoring appearance cannot change network or history settings.
+fn restore_section(draft: &mut Config, tab: Tab) {
+    let defaults = Config::default();
+    macro_rules! reset { ($($field:ident),+ $(,)?) => {{ $(draft.$field = defaults.$field;)+ }}; }
+    match tab {
+        Tab::General => reset!(
+            auto_categorize,
+            resume_on_start,
+            clipboard_monitor,
+            capture_dialog,
+            progress_window,
+            close_action,
+            minimize_to_tray
+        ),
+        Tab::Notifications => reset!(completion_dialog, completion_sound, notifications),
+        Tab::Appearance => reset!(theme, accent, ui_scale, compact_rows, card_view, system_title_bar),
+        Tab::Connection => reset!(
+            max_concurrent,
+            speed_limit,
+            monthly_cap,
+            speed_schedule,
+            connections,
+            min_split_size,
+            max_retries,
+            auto_retry,
+            auto_retry_delay_secs,
+            existing_file,
+            on_complete_command
+        ),
+        Tab::Network => {
+            reset!(connect_timeout_secs, read_timeout_secs, max_redirects, user_agent, proxy, http1_only, insecure_tls)
+        }
+        Tab::Scheduler => {
+            for queue in &mut draft.queues {
+                queue.schedule = Default::default();
+            }
+        }
+        Tab::Folders => reset!(category_dirs),
+        Tab::Browser => reset!(api_enabled, api_port, api_token),
+        Tab::Integrations => reset!(ytdlp_path, ffmpeg_path, mcp_enabled, mcp_allow_delete),
+        Tab::Privacy => reset!(check_updates),
+        Tab::About => {}
+    }
+}
+
+#[cfg(test)]
+mod section_tests {
+    use super::*;
+
+    #[test]
+    fn restoring_appearance_preserves_network_and_queues() {
+        let mut cfg = Config { proxy: Some("http://localhost:8080".into()), connections: 17, ..Default::default() };
+        let queues = cfg.queues.clone();
+        restore_section(&mut cfg, Tab::Appearance);
+        assert_eq!(cfg.proxy.as_deref(), Some("http://localhost:8080"));
+        assert_eq!(cfg.connections, 17);
+        assert_eq!(cfg.queues, queues);
+    }
 }

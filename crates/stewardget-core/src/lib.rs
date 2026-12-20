@@ -58,6 +58,7 @@ mod net;
 pub mod notifiers;
 mod probe;
 pub mod remote;
+mod secrets;
 mod segment;
 mod stats;
 mod store;

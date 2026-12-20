@@ -22,7 +22,7 @@ pub(crate) struct ControlFile {
 
 impl ControlFile {
     pub fn new(url: String, total: Option<u64>, etag: Option<String>, last_modified: Option<String>) -> Self {
-        Self { version: VERSION, url, total, etag, last_modified, segments: Vec::new() }
+        Self { version: VERSION, url: source_identity(&url), total, etag, last_modified, segments: Vec::new() }
     }
 
     pub fn load(path: &Path) -> Option<Self> {
@@ -30,13 +30,13 @@ impl ControlFile {
         serde_json::from_slice::<Self>(&bytes).ok().filter(|c| c.version == VERSION)
     }
 
-    pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        fsio::write_atomic(path, &serde_json::to_vec(self).expect("control file serialises"))
+    pub fn is_source(&self, url: &str) -> bool {
+        source_matches(&self.url, url)
     }
 
-    /// Any downloaded bytes recorded?
-    pub fn has_data(&self) -> bool {
-        self.segments.iter().any(|&(_, _, written)| written > 0)
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        let bytes = serde_json::to_vec(self).map_err(std::io::Error::other)?;
+        fsio::write_atomic(path, &bytes)
     }
 
     /// Whether the remote file is the one this control file describes. One
@@ -64,6 +64,17 @@ impl ControlFile {
             }
         }
     }
+}
+
+/// Sidecar files only need a source identity, so credentials never enter them.
+pub(crate) fn source_identity(url: &str) -> String {
+    use sha2::Digest;
+    let digest: String = sha2::Sha256::digest(url.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("sha256:{digest}")
+}
+
+pub(crate) fn source_matches(stored: &str, url: &str) -> bool {
+    stored == url || stored == source_identity(url)
 }
 
 /// `<dest>.vxpart` – the partial data file.

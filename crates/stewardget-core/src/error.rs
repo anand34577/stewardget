@@ -32,6 +32,8 @@ pub enum Error {
     ChecksumMismatch { expected: String, actual: String },
     #[error("invalid checksum: {0}")]
     InvalidChecksum(String),
+    #[error("the file is locked by another program; close that program and retry: {0}")]
+    FileLocked(String),
     #[error("disk error: {0}")]
     Io(String),
     #[error("another StewardGet instance is already using {0}")]
@@ -74,6 +76,9 @@ impl Error {
 
 impl From<std::io::Error> for Error {
     fn from(e: std::io::Error) -> Self {
+        if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) {
+            return Error::FileLocked(e.to_string());
+        }
         if e.kind() == std::io::ErrorKind::StorageFull {
             return Error::DiskFull { needed: "more space".into(), available: "almost nothing".into() };
         }
@@ -92,12 +97,16 @@ impl From<reqwest::Error> for Error {
         if e.is_builder() {
             return Error::InvalidUrl(e.to_string());
         }
+        let redirect = e.is_redirect();
         // reqwest's top-level message is generic; the root cause is what users need.
         let mut msg = e.to_string();
         let mut source = e.source();
         while let Some(s) = source {
             msg = s.to_string();
             source = s.source();
+        }
+        if redirect {
+            return Error::InvalidUrl(format!("the server redirect failed; check the source link. {msg}"));
         }
         Error::Network(msg)
     }

@@ -170,6 +170,9 @@ fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("stewardget-test-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
+    // `dir/data` is then a portable data folder: the tests never touch the
+    // credential store of the computer they run on.
+    std::fs::write(dir.join("portable"), b"").unwrap();
     dir
 }
 
@@ -249,6 +252,22 @@ async fn falls_back_to_single_stream_without_ranges() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_download_without_ranges_restarts_after_a_pause() {
+    let server = serve(4 * 1024 * 1024, ServerOpts { throttle: 1024 * 1024, ..Default::default() }).await;
+    let dir = temp_dir("single-pause");
+    let engine = Engine::start(EngineOptions::in_memory().with_config(config(&dir))).unwrap();
+    let id = engine.add(NewDownload::new(&server.url)).unwrap();
+    wait_for(&engine, id, Status::Downloading, 10).await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    engine.pause(id).unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(engine.download(id).unwrap().status, Status::Paused);
+    engine.resume(id).unwrap();
+    assert_eq!(wait_for(&engine, id, Status::Completed, 60).await, Status::Completed);
+    assert_eq!(std::fs::read(engine.download(id).unwrap().path).unwrap(), *server.data);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn survives_flaky_and_busy_servers() {
     let opts = ServerOpts { ranges: true, flaky_every: 3, busy_every: 5, ..Default::default() };
     let server = serve(6 * 1024 * 1024 + 3, opts).await;
@@ -285,7 +304,7 @@ async fn resumes_across_engine_restarts() {
     let opts = ServerOpts { ranges: true, throttle: 512 * 1024, ..Default::default() };
     let server = serve(8 * 1024 * 1024, opts).await;
     let dir = temp_dir("restart");
-    let data_dir = dir.join("state");
+    let data_dir = dir.join("data");
     let downloads = dir.join("files");
     let options = || EngineOptions { data_dir: Some(data_dir.clone()), config: Some(config(&downloads)) };
 
@@ -415,7 +434,7 @@ async fn browser_api_accepts_extensions_and_rejects_web_pages() {
     let dir = temp_dir("api");
     let port = 20_000 + (std::process::id() % 20_000) as u16;
     let cfg = Config { api_port: port, ..config(&dir.join("files")) };
-    let engine = Engine::start(EngineOptions { data_dir: Some(dir.join("state")), config: Some(cfg) }).unwrap();
+    let engine = Engine::start(EngineOptions { data_dir: Some(dir.join("data")), config: Some(cfg) }).unwrap();
     assert_eq!(engine.snapshot().api, stewardget_core::ApiState::Listening(port));
 
     async fn request(port: u16, head: &str, body: &str) -> String {
@@ -841,7 +860,7 @@ async fn the_api_and_mcp_manage_downloads() {
     let port = 20_000 + ((std::process::id() + 7) % 20_000) as u16;
     let token = "t".repeat(32);
     let cfg = Config { api_port: port, mcp_enabled: true, mcp_token: Some(token.clone()), ..config(&dir) };
-    let engine = Engine::start(EngineOptions { data_dir: Some(dir.join("state")), config: Some(cfg) }).unwrap();
+    let engine = Engine::start(EngineOptions { data_dir: Some(dir.join("data")), config: Some(cfg) }).unwrap();
     let auth = format!("authorization: Bearer {token}\r\n");
     let ping = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
 
@@ -980,7 +999,7 @@ async fn pausing_wins_over_an_automatic_retry() {
 async fn finished_downloads_stay_in_the_history_after_leaving_the_list() {
     let server = serve(2 * 1024 * 1024, ServerOpts { ranges: true, ..Default::default() }).await;
     let dir = temp_dir("history");
-    let data_dir = dir.join("state");
+    let data_dir = dir.join("data");
     let downloads = dir.join("files");
     let options = || EngineOptions { data_dir: Some(data_dir.clone()), config: Some(config(&downloads)) };
 
@@ -1424,7 +1443,7 @@ async fn the_video_button_api_lists_formats_and_downloads_the_one_picked() {
     let dir = temp_dir("video-api");
     let port = 20_000 + ((std::process::id() + 13) % 20_000) as u16;
     let cfg = Config { api_port: port, ..config(&dir) };
-    let engine = Engine::start(EngineOptions { data_dir: Some(dir.join("state")), config: Some(cfg) }).unwrap();
+    let engine = Engine::start(EngineOptions { data_dir: Some(dir.join("data")), config: Some(cfg) }).unwrap();
     let head = |path: &str| format!("POST {path} HTTP/1.1\r\nx-stewardget-client: extension\r\n");
 
     // A web page can't ask.
@@ -1462,4 +1481,103 @@ async fn the_video_button_api_lists_formats_and_downloads_the_one_picked() {
     assert_eq!(std::fs::read(&d.path).unwrap(), *audio.data);
     assert!(d.file_name.starts_with("stream"), "{}", d.file_name);
     engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn damaged_checkpoint_preserves_partial_data() {
+    for damage in ["missing", "malformed", "unsupported"] {
+        let server =
+            serve(4 * 1024 * 1024, ServerOpts { ranges: true, throttle: 256 * 1024, ..Default::default() }).await;
+        let dir = temp_dir(&format!("damaged-checkpoint-{damage}"));
+        let options = || {
+            let mut cfg = config(&dir.join("files"));
+            cfg.resume_on_start = false;
+            EngineOptions { data_dir: Some(dir.join("data")), config: Some(cfg) }
+        };
+        let engine = Engine::start(options()).unwrap();
+        let id = engine.add(NewDownload::new(&server.url)).unwrap();
+        wait_for(&engine, id, Status::Downloading, 10).await;
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        engine.shutdown().await;
+        let path = engine.download(id).unwrap().path;
+        let part = std::path::PathBuf::from(format!("{}.vxpart", path.display()));
+        let meta = std::path::PathBuf::from(format!("{}.vxmeta", path.display()));
+        drop(engine);
+        let before = std::fs::read(&part).unwrap();
+        assert!(before.iter().any(|b| *b != 0));
+        match damage {
+            "missing" => std::fs::remove_file(&meta).unwrap(),
+            "malformed" => std::fs::write(&meta, b"{broken").unwrap(),
+            _ => {
+                let mut record: serde_json::Value = serde_json::from_slice(&std::fs::read(&meta).unwrap()).unwrap();
+                record["version"] = 999.into();
+                std::fs::write(&meta, serde_json::to_vec(&record).unwrap()).unwrap();
+            }
+        }
+        let engine = Engine::start(options()).unwrap();
+        engine.resume(id).unwrap();
+        assert_eq!(wait_for(&engine, id, Status::Failed, 15).await, Status::Failed);
+        assert_eq!(std::fs::read(&part).unwrap(), before);
+        engine.shutdown().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn per_download_proxy_overrides_global_proxy_and_validates_input() {
+    let server = serve(512 * 1024, ServerOpts { ranges: true, ..Default::default() }).await;
+    let dir = temp_dir("proxy-override");
+    let mut cfg = config(&dir);
+    cfg.proxy = Some("http://127.0.0.1:1".into());
+    let engine = Engine::start(EngineOptions::in_memory().with_config(cfg)).unwrap();
+    let options = stewardget_core::DownloadOptions { proxy: Some(server.url.clone()), ..Default::default() };
+    let info = engine.check_link("http://origin.invalid/file.bin", &options).await.unwrap();
+    assert_eq!(info.size, Some(server.data.len() as u64));
+    let id = engine
+        .add(NewDownload { url: "http://origin.invalid/file.bin".into(), options, ..Default::default() })
+        .unwrap();
+    assert_eq!(wait_for(&engine, id, Status::Completed, 20).await, Status::Completed);
+    assert_eq!(std::fs::read(engine.download(id).unwrap().path).unwrap(), *server.data);
+    for proxy in ["garbage", "file:///local", "socks5://"] {
+        let options = stewardget_core::DownloadOptions { proxy: Some(proxy.into()), ..Default::default() };
+        assert!(engine.add(NewDownload { url: server.url.clone(), options, ..Default::default() }).is_err());
+    }
+    let options =
+        stewardget_core::DownloadOptions { headers: vec![("Bad Header".into(), "value".into())], ..Default::default() };
+    assert!(engine.add(NewDownload { url: server.url.clone(), options, ..Default::default() }).is_err());
+    let old: stewardget_core::DownloadOptions = serde_json::from_str("{}").unwrap();
+    assert!(old.proxy.is_none());
+    engine.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn download_lifecycle_returns_runtime_tasks_to_baseline() {
+    let server = serve(2 * 1024 * 1024, ServerOpts { ranges: true, throttle: 512 * 1024, ..Default::default() }).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let runtime = tokio::runtime::Handle::current();
+    let baseline = runtime.metrics().num_alive_tasks();
+    let dir = temp_dir("task-lifecycle");
+    let mut cfg = config(&dir);
+    cfg.api_enabled = false;
+    cfg.mcp_enabled = false;
+    let engine = Engine::start(EngineOptions::in_memory().with_config(cfg)).unwrap();
+    for _ in 0..3 {
+        let id = engine.add(NewDownload::new(&server.url)).unwrap();
+        wait_for(&engine, id, Status::Downloading, 10).await;
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        engine.pause(id).unwrap();
+        engine.resume(id).unwrap();
+        assert_eq!(wait_for(&engine, id, Status::Completed, 30).await, Status::Completed);
+        engine.remove(id, true).unwrap();
+    }
+    engine.shutdown().await;
+    drop(engine);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+    loop {
+        let tasks = runtime.metrics().num_alive_tasks();
+        if tasks <= baseline {
+            break;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "task leak: {tasks} alive, {baseline} at baseline");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }

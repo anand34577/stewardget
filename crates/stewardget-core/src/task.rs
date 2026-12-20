@@ -1,7 +1,6 @@
 //! Runs a single download from probe to final rename.
 
 use crate::util::{LockExt, RwLockExt};
-use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -31,11 +30,13 @@ pub(crate) trait Hooks: Send + Sync + 'static {
     /// The server has been probed; returns the destination path to use.
     fn on_probe(&self, probe: &Probe) -> PathBuf;
     fn on_status(&self, status: Status);
+    fn on_notice(&self, _message: &str) {}
 }
 
 /// Live state of a running download, read by the engine's sampler.
 pub(crate) struct Shared {
     pub table: Mutex<SegmentTable>,
+    pub destination: Mutex<Option<PathBuf>>,
     /// `u64::MAX` while unknown.
     pub total: AtomicU64,
     pub resumable: AtomicBool,
@@ -43,6 +44,8 @@ pub(crate) struct Shared {
     pub transferred: AtomicU64,
     /// Connections waiting to retry after an error (shown as "Reconnecting").
     pub retrying: AtomicUsize,
+    pub retry_attempt: AtomicUsize,
+    pub retry_limit: AtomicUsize,
     pub limiter: RateLimiter,
     /// Where connections go; see [`crate::net`].
     pub lanes: Mutex<Vec<Arc<LaneStat>>>,
@@ -62,10 +65,13 @@ impl Shared {
     pub fn new(speed_limit: u64) -> Self {
         Self {
             table: Mutex::new(SegmentTable::default()),
+            destination: Mutex::new(None),
             total: AtomicU64::new(u64::MAX),
             resumable: AtomicBool::new(false),
             transferred: AtomicU64::new(0),
             retrying: AtomicUsize::new(0),
+            retry_attempt: AtomicUsize::new(0),
+            retry_limit: AtomicUsize::new(0),
             limiter: RateLimiter::new(speed_limit),
             lanes: Mutex::new(Vec::new()),
             target_connections: AtomicUsize::new(0),
@@ -98,6 +104,7 @@ pub(crate) struct Job {
     /// The ways out to the network (one, unless several adapters are in use).
     pub links: Arc<LinkPool>,
     pub global_limiter: Arc<RateLimiter>,
+    pub connection_budget: Arc<crate::net::ConnectionBudget>,
     /// Shared by the downloads of this download's queue.
     pub queue_limiter: Arc<RateLimiter>,
     pub shared: Arc<Shared>,
@@ -115,12 +122,47 @@ pub(crate) enum Outcome {
 }
 
 pub(crate) async fn run(job: Job) -> Outcome {
-    match run_inner(&job).await {
+    let result = match run_inner(&job, false).await {
+        Err(Error::Http(416)) if !job.cancel.is_cancelled() => restart_rejected_ranges(&job).await,
+        result => result,
+    };
+    match result {
         Ok(outcome) => outcome,
         Err(_) if job.cancel.is_cancelled() => Outcome::Cancelled,
         Err(Error::Cancelled) => Outcome::Cancelled,
+        Err(e) if job.config.proxy.is_some() && matches!(e, Error::Network(_) | Error::Timeout) => {
+            let proxy = job.config.proxy.as_deref().and_then(|value| Url::parse(value).ok());
+            let host = proxy.as_ref().and_then(Url::host_str).unwrap_or("configured proxy");
+            let port =
+                proxy.as_ref().and_then(Url::port_or_known_default).map_or(String::new(), |port| format!(":{port}"));
+            Outcome::Failed(Error::Network(format!(
+                "Could not download through proxy {host}{port}. Check the proxy address and connection, then retry. {e}"
+            )))
+        }
         Err(e) => Outcome::Failed(e),
     }
+}
+
+/// A 416 invalidates saved offsets. Drain has completed before this one-time reset.
+async fn restart_rejected_ranges(job: &Job) -> Result<Outcome, Error> {
+    let destination = job.shared.destination.lock_ok().clone().ok_or(Error::Http(416))?;
+    job.hooks.on_notice("The server rejected the saved byte ranges (HTTP 416). Downloading again from byte zero without range requests.");
+    let paths = [control::part_path(&destination), control::meta_path(&destination)];
+    tokio::task::spawn_blocking(move || {
+        for path in paths {
+            match std::fs::remove_file(path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(std::io::Error::other)??;
+    *job.shared.table.lock_ok() = SegmentTable::single(job.shared.total().unwrap_or(UNBOUNDED));
+    job.hooks.on_status(Status::Connecting);
+    run_inner(job, true).await
 }
 
 /// Request headers for a download: custom headers, `Referer` and `User-Agent`.
@@ -135,7 +177,8 @@ pub(crate) fn request_headers(options: &DownloadOptions) -> HeaderMap {
     headers
 }
 
-async fn run_inner(job: &Job) -> Result<Outcome, Error> {
+async fn run_inner(job: &Job, force_single_stream: bool) -> Result<Outcome, Error> {
+    job.shared.retry_limit.store(job.config.max_retries as usize, Ordering::Relaxed);
     let headers = request_headers(&job.options);
     let probe = match probe_with_retry(job, &job.url, &headers).await {
         // The stable link stopped working (a one-time link the browser used
@@ -149,20 +192,24 @@ async fn run_inner(job: &Job) -> Result<Outcome, Error> {
     if crate::hls::is_playlist(&job.url, &probe) {
         return crate::hls::run(job, &headers, probe).await;
     }
+    if probe.total == Some(0) && !job.options.allow_empty {
+        return Err(Error::Unsupported("The server offers an empty file. Check the link, or enable Allow empty file in Properties to confirm and retry.".into()));
+    }
     let dest = job.hooks.on_probe(&probe);
+    *job.shared.destination.lock_ok() = Some(dest.clone());
     let part = control::part_path(&dest);
     let meta = control::meta_path(&dest);
     if let Some(dir) = dest.parent() {
         std::fs::create_dir_all(dir)?;
     }
 
-    let ranged = probe.ranges && probe.total.is_some_and(|t| t > 0);
+    let ranged = !force_single_stream && probe.ranges && probe.total.is_some_and(|t| t > 0);
     let min_split = job.config.min_split_size;
     let connections = job.options.connections.unwrap_or(job.config.connections).clamp(1, 64);
 
     // Partial data on disk is never thrown away silently: if it can't be
     // continued, stop and let the user decide (resume anyway, new link, restart).
-    let existing = ControlFile::load(&meta).filter(|c| part.exists() && c.has_data());
+    let existing = ControlFile::load(&meta).filter(|_| part.exists());
     let resumed = match existing {
         None => None,
         Some(_) if !ranged => return Err(Error::ResumeUnsupported),
@@ -181,7 +228,7 @@ async fn run_inner(job: &Job) -> Result<Outcome, Error> {
                 .ok_or_else(|| Error::Io("the progress file is damaged".into()))?;
             // A partial file cut short or replaced since would finish with holes.
             let needed = c.segments.iter().map(|&(start, _, written)| start + written).max().unwrap_or(0);
-            if std::fs::metadata(&part).map_or(0, |m| m.len()) < needed {
+            if std::fs::metadata(&part)?.len() < needed {
                 return Err(Error::Io(
                     "the partial file is shorter than the progress file says; restart the download".into(),
                 ));
@@ -190,6 +237,18 @@ async fn run_inner(job: &Job) -> Result<Outcome, Error> {
         }
     };
     let fresh = resumed.is_none();
+    // A ranged download always has a progress record beside its data, so data
+    // without a usable one must not be overwritten. A server without ranges
+    // never had one: its leftovers are simply downloaded again.
+    if fresh {
+        if (ranged || meta.exists()) && std::fs::metadata(&part).is_ok_and(|m| m.len() > 0) {
+            return Err(Error::Io(
+                "the partial file has data but no usable progress record; keep it or choose Start over to download again"
+                    .into(),
+            ));
+        }
+        fsio::remove_if_present(&part)?;
+    }
     let table = match (resumed, probe.total) {
         (Some(t), _) => t,
         (None, Some(total)) if ranged => SegmentTable::split_evenly(total, connections, min_split),
@@ -211,7 +270,7 @@ async fn run_inner(job: &Job) -> Result<Outcome, Error> {
         }
     }
 
-    let file = OpenOptions::new().read(true).write(true).create(true).truncate(fresh).open(&part)?;
+    let file = fsio::open_partial(&part, fresh)?;
     if fresh && ranged {
         fsio::preallocate(&file, probe.total.unwrap_or(0))?;
     }
@@ -226,7 +285,7 @@ async fn run_inner(job: &Job) -> Result<Outcome, Error> {
     let mut ctl = ControlFile::new(job.url.to_string(), probe.total, probe.etag.clone(), probe.last_modified.clone());
     if ranged {
         ctl.segments = shared.table.lock_ok().to_persisted();
-        let _ = ctl.save(&meta);
+        ctl.save(&meta)?;
     }
 
     let mut max_workers = if ranged { (remaining / min_split).clamp(1, connections as u64) as usize } else { 1 };
@@ -262,6 +321,7 @@ async fn run_inner(job: &Job) -> Result<Outcome, Error> {
         file: Arc::clone(&file),
         shared: Arc::clone(shared),
         global: Arc::clone(&job.global_limiter),
+        connection_budget: Arc::clone(&job.connection_budget),
         queue: Arc::clone(&job.queue_limiter),
         lanes,
         default_route: AtomicBool::new(false),
@@ -300,7 +360,12 @@ async fn run_inner(job: &Job) -> Result<Outcome, Error> {
                     first_error.get_or_insert(Error::Io(format!("connection task failed: {join}")));
                 }
             },
-            _ = tick.tick(), if ranged => checkpoint(&mut ctl, shared, &meta, &file).await,
+            _ = tick.tick(), if ranged => {
+                if let Err(e) = checkpoint(&mut ctl, shared, &meta, &file).await {
+                    ctx.stop.cancel();
+                    first_error.get_or_insert(e);
+                }
+            },
             _ = tune_tick.tick(), if tuned && spawned < max_workers => {
                 let moved = shared.transferred.load(Ordering::Relaxed);
                 if !ctx.stop.is_cancelled() && !shared.table.lock_ok().is_complete() {
@@ -355,7 +420,7 @@ async fn run_inner(job: &Job) -> Result<Outcome, Error> {
     if !shared.table.lock_ok().is_complete() {
         if ranged {
             // Keep every byte that made it to disk, whatever went wrong.
-            checkpoint(&mut ctl, shared, &meta, &file).await;
+            checkpoint(&mut ctl, shared, &meta, &file).await?;
         }
         if job.cancel.is_cancelled() {
             return Err(Error::Cancelled);
@@ -410,16 +475,33 @@ pub(crate) async fn finalize(
         None => false,
     };
 
-    // Unless told to overwrite, never clobber a file that appeared while we were downloading.
-    let final_path = if job.options.existing.unwrap_or(job.config.existing_file) == ExistingFile::Overwrite {
-        dest.to_path_buf()
-    } else {
+    let requested_destination = dest.to_path_buf();
+    let (from, dest) = (part.to_path_buf(), dest.to_path_buf());
+    let overwrite = job.options.existing.unwrap_or(job.config.existing_file) == ExistingFile::Overwrite;
+    let final_path = tokio::task::spawn_blocking(move || {
+        if overwrite {
+            fsio::rename(&from, &dest)?;
+            return Ok::<_, std::io::Error>(dest);
+        }
         let dir = dest.parent().unwrap_or(Path::new("."));
         let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        filename::unique_path(dir, &name, |p| p.exists())
-    };
-    let (from, to) = (part.to_path_buf(), final_path.clone());
-    tokio::task::spawn_blocking(move || fsio::rename(&from, &to)).await.map_err(std::io::Error::other)??;
+        loop {
+            let candidate = filename::unique_path(dir, &name, |p| p.symlink_metadata().is_ok());
+            match fsio::rename_noreplace(&from, &candidate) {
+                Ok(()) => return Ok(candidate),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        }
+    })
+    .await
+    .map_err(std::io::Error::other)??;
+    if final_path != requested_destination {
+        job.hooks.on_notice(&format!(
+            "The destination name was already in use. Saved as {}.",
+            final_path.file_name().unwrap_or_default().to_string_lossy()
+        ));
+    }
     let _ = std::fs::remove_file(meta);
     if let Some(lm) = &probe.last_modified {
         fsio::set_mtime_from_http(&final_path, lm);
@@ -430,16 +512,19 @@ pub(crate) async fn finalize(
 /// Records the finished ranges. They are read first and the data is flushed
 /// afterwards, so the control file never claims bytes a crash or power cut
 /// could still lose. The flush runs on the blocking pool.
-async fn checkpoint(ctl: &mut ControlFile, shared: &Shared, meta: &Path, file: &Arc<std::fs::File>) {
+async fn checkpoint(
+    ctl: &mut ControlFile,
+    shared: &Shared,
+    meta: &Path,
+    file: &Arc<std::fs::File>,
+) -> Result<(), Error> {
     let segments = shared.table.lock_ok().to_persisted();
     let flushed = Arc::clone(file);
-    if !matches!(tokio::task::spawn_blocking(move || flushed.sync_data()).await, Ok(Ok(()))) {
-        return; // keep the older, safe checkpoint
-    }
+    tokio::task::spawn_blocking(move || flushed.sync_data()).await.map_err(std::io::Error::other)??;
     ctl.segments = segments;
     let (ctl, meta) = (ctl.clone(), meta.to_path_buf());
-    // A failed checkpoint only costs resume precision; the next tick retries.
-    let _ = tokio::task::spawn_blocking(move || ctl.save(&meta)).await;
+    tokio::task::spawn_blocking(move || ctl.save(&meta)).await.map_err(std::io::Error::other)??;
+    Ok(())
 }
 
 /// Same scheme, host and port.
@@ -484,7 +569,11 @@ async fn probe_with_retry(job: &Job, url: &Url, headers: &HeaderMap) -> Result<P
             Ok(p) => return Ok(p),
             Err(e) if e.is_retryable() && attempt < job.config.max_retries => {
                 attempt += 1;
-                backoff(attempt, e.retry_after(), &job.cancel).await?;
+                job.shared.retry_attempt.store(attempt as usize, Ordering::Relaxed);
+                job.shared.retrying.fetch_add(1, Ordering::Relaxed);
+                let retry = backoff(attempt, e.retry_after(), &job.cancel).await;
+                job.shared.retrying.fetch_sub(1, Ordering::Relaxed);
+                retry?;
             }
             Err(e) => return Err(e),
         }
@@ -523,6 +612,7 @@ struct WorkerCtx {
     file: Arc<std::fs::File>,
     shared: Arc<Shared>,
     global: Arc<RateLimiter>,
+    connection_budget: Arc<crate::net::ConnectionBudget>,
     queue: Arc<RateLimiter>,
     lanes: Vec<Lane>,
     /// The chosen adapters can't reach the server (one lost its address or
@@ -762,6 +852,7 @@ async fn work(ctx: &Arc<WorkerCtx>, lane: &mut usize, flow: &mut Flow) -> Result
                         }
                     }
                     attempt += 1;
+                    ctx.shared.retry_attempt.fetch_max(attempt as usize, Ordering::Relaxed);
                     ctx.shared.retrying.fetch_add(1, Ordering::Relaxed);
                     let waited = backoff(attempt, e.retry_after(), &ctx.stop).await;
                     ctx.shared.retrying.fetch_sub(1, Ordering::Relaxed);
@@ -798,6 +889,7 @@ async fn fetch_segment(
         return Ok(());
     }
 
+    let _permits = ctx.connection_budget.acquire(url, &ctx.stop).await?;
     let mut stream: ftp::ByteStream = if url.scheme() == "ftp" {
         tokio::select! {
             biased;
@@ -916,6 +1008,14 @@ async fn open_http(ctx: &WorkerCtx, lane: &Lane, url: &Url, offset: u64, end: u6
                     .and_then(probe::parse_content_range_start);
                 if start != Some(offset) {
                     return Err(Error::RangeIgnored);
+                }
+                let total = resp
+                    .headers()
+                    .get(header::CONTENT_RANGE)
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(probe::parse_content_range_total);
+                if total != ctx.total {
+                    return Err(Error::RemoteChanged);
                 }
             }
             StatusCode::OK if ctx.etag.is_some() => return Err(Error::RemoteChanged),
@@ -1174,6 +1274,7 @@ mod tests {
             client: Client::new(),
             links: Arc::new(LinkPool { links: vec![Arc::new(Link::new("Wi-Fi", Some(gone), bound, 0))] }),
             global_limiter: Arc::new(RateLimiter::new(0)),
+            connection_budget: Arc::new(crate::net::ConnectionBudget::new()),
             queue_limiter: Arc::new(RateLimiter::new(0)),
             shared: Arc::new(Shared::new(0)),
             cancel: CancellationToken::new(),

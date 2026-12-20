@@ -159,6 +159,46 @@ pub(crate) fn same_content(primary_total: Option<u64>, mirror_total: Option<u64>
     matches!((primary_total, mirror_total), (Some(a), Some(b)) if a == b && a > 0)
 }
 
+/// Shared transfer connection caps. Weak host entries prevent an ever-growing host map.
+pub(crate) struct ConnectionBudget {
+    global: Arc<tokio::sync::Semaphore>,
+    hosts: std::sync::Mutex<std::collections::HashMap<String, std::sync::Weak<tokio::sync::Semaphore>>>,
+}
+
+impl ConnectionBudget {
+    pub fn new() -> Self {
+        Self { global: Arc::new(tokio::sync::Semaphore::new(256)), hosts: Default::default() }
+    }
+
+    pub async fn acquire(
+        &self,
+        url: &url::Url,
+        cancel: &tokio_util::sync::CancellationToken,
+    ) -> Result<(tokio::sync::OwnedSemaphorePermit, tokio::sync::OwnedSemaphorePermit), crate::Error> {
+        use crate::util::LockExt;
+        let host = {
+            let mut hosts = self.hosts.lock_ok();
+            hosts.retain(|_, entry| entry.strong_count() > 0);
+            let key = format!("{}:{}", url.host_str().unwrap_or(""), url.port_or_known_default().unwrap_or(0));
+            let existing = hosts.get(&key).and_then(std::sync::Weak::upgrade);
+            existing.unwrap_or_else(|| {
+                let limit = Arc::new(tokio::sync::Semaphore::new(64));
+                hosts.insert(key, Arc::downgrade(&limit));
+                limit
+            })
+        };
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => Err(crate::Error::Cancelled),
+            permits = async {
+                let host = host.acquire_owned().await.map_err(|_| crate::Error::Cancelled)?;
+                let global = Arc::clone(&self.global).acquire_owned().await.map_err(|_| crate::Error::Cancelled)?;
+                Ok((global, host))
+            } => permits,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

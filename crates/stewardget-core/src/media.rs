@@ -481,15 +481,7 @@ pub fn update_ytdlp(path: &Path) -> Result<String, String> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
-    let child = cmd.spawn().map_err(|e| format!("could not start yt-dlp: {e}"))?;
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(child.wait_with_output());
-    });
-    let out = rx
-        .recv_timeout(Duration::from_secs(120))
-        .map_err(|_| "yt-dlp didn't finish updating in time".to_owned())?
-        .map_err(|e| e.to_string())?;
+    let out = run_update(cmd, Duration::from_secs(120))?;
     let text = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     let last = text
         .lines()
@@ -515,6 +507,45 @@ pub fn update_ytdlp(path: &Path) -> Result<String, String> {
     } else {
         Err(last)
     }
+}
+
+/// Keep the child owned until it exits or is killed and reaped on timeout.
+/// A dedicated thread permits callers already inside an async runtime.
+fn run_update(cmd: std::process::Command, timeout: Duration) -> Result<std::process::Output, String> {
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all().build().map_err(|e| format!("could not start update worker: {e}"))?;
+        let result = runtime.block_on(async move {
+            use tokio::io::AsyncReadExt;
+            let mut child = tokio::process::Command::from(cmd).kill_on_drop(true)
+                .spawn().map_err(|e| format!("could not start yt-dlp: {e}"))?;
+            let stdout = child.stdout.take();
+            let stderr = child.stderr.take();
+            let out = tokio::spawn(async move {
+                let mut bytes = Vec::new();
+                if let Some(pipe) = stdout { pipe.take(4 << 20).read_to_end(&mut bytes).await?; }
+                Ok::<_, std::io::Error>(bytes)
+            });
+            let err = tokio::spawn(async move {
+                let mut bytes = Vec::new();
+                if let Some(pipe) = stderr { pipe.take(4 << 20).read_to_end(&mut bytes).await?; }
+                Ok::<_, std::io::Error>(bytes)
+            });
+            let status = match tokio::time::timeout(timeout, child.wait()).await {
+                Ok(result) => result.map_err(|e| format!("could not wait for yt-dlp: {e}")),
+                Err(_) => {
+                    child.kill().await.map_err(|e| format!("could not stop the timed-out update: {e}"))?;
+                    // A helper process can keep the pipes open: don't wait for them.
+                    return Err("yt-dlp did not finish updating in time. The update was stopped. Try again or install a fresh copy.".into());
+                }
+            };
+            let stdout = out.await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+            let stderr = err.await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+            Ok(std::process::Output { status: status?, stdout, stderr })
+        });
+        runtime.shutdown_background();
+        result
+    }).join().map_err(|_| "the update worker stopped unexpectedly; try again".to_owned())?
 }
 
 fn text(v: &Value, key: &str) -> Option<String> {
@@ -1006,5 +1037,31 @@ mod tests {
         merge(&ffmpeg, &v, &a, &out).unwrap();
         assert!(std::fs::metadata(&out).unwrap().len() > 0);
         assert!(merge(&ffmpeg, &v, &dir.join("missing.m4a"), &dir.join("x.mp4")).is_err());
+    }
+}
+
+#[cfg(all(test, windows))]
+mod update_process_tests {
+    use super::*;
+
+    #[test]
+    fn update_timeout_stops_the_child_and_captures_success_output() {
+        let mut command = std::process::Command::new("powershell.exe");
+        command
+            .args(["-NoProfile", "-Command", "Start-Sleep -Seconds 30"])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        let started = std::time::Instant::now();
+        let error = run_update(command, Duration::from_millis(200)).unwrap_err();
+        assert!(error.contains("did not finish"), "{error}");
+        assert!(started.elapsed() < Duration::from_secs(10));
+        let mut command = std::process::Command::new("powershell.exe");
+        command
+            .args(["-NoProfile", "-Command", "[Console]::Out.Write('updated')"])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        let out = run_update(command, Duration::from_secs(15)).unwrap();
+        assert!(out.status.success());
+        assert_eq!(out.stdout, b"updated");
     }
 }

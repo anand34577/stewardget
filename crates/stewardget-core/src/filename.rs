@@ -149,10 +149,14 @@ pub fn unique_path(dir: &Path, name: &str, taken: impl Fn(&Path) -> bool) -> Pat
         return candidate;
     }
     let (stem, ext) = split_extension(name);
-    (1..)
-        .map(|n| dir.join(format!("{stem} ({n}){ext}")))
-        .find(|p| !taken(p))
-        .expect("an unbounded range always yields a free name")
+    let mut n = 1u128;
+    loop {
+        let candidate = dir.join(format!("{stem} ({n}){ext}"));
+        if !taken(&candidate) {
+            return candidate;
+        }
+        n = n.saturating_add(1);
+    }
 }
 
 fn split_extension(name: &str) -> (&str, &str) {

@@ -219,6 +219,8 @@ pub struct Config {
     pub max_retries: u32,
     /// Connection timeout, seconds.
     pub connect_timeout_secs: u64,
+    /// Most redirects followed for one request. HTTPS downgrades are refused.
+    pub max_redirects: usize,
     /// Abort a connection that delivers no data for this long, seconds.
     pub read_timeout_secs: u64,
     /// `User-Agent` header sent with every request.
@@ -379,6 +381,7 @@ impl Default for Config {
             speed_limit: 0,
             max_retries: 10,
             connect_timeout_secs: 15,
+            max_redirects: 16,
             read_timeout_secs: 30,
             user_agent: default_user_agent(),
             proxy: None,
@@ -451,6 +454,7 @@ impl Config {
         self.connections = self.connections.clamp(1, 64);
         self.min_split_size = self.min_split_size.clamp(64 * 1024, 1 << 30);
         self.max_retries = self.max_retries.min(1000);
+        self.max_redirects = self.max_redirects.clamp(1, 50);
         self.connect_timeout_secs = self.connect_timeout_secs.clamp(1, 600);
         self.read_timeout_secs = self.read_timeout_secs.clamp(1, 3600);
         // An untouched default follows the app version; a custom one is kept.

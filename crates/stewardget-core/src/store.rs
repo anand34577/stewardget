@@ -46,6 +46,8 @@ pub(crate) struct Record {
     #[serde(default)]
     pub resumable: bool,
     pub error: Option<String>,
+    #[serde(default)]
+    pub notices: Vec<String>,
     pub added_at: u64,
     pub finished_at: Option<u64>,
     #[serde(default)]
@@ -75,6 +77,7 @@ pub(crate) struct Store {
     /// What went wrong reading a state file, for the user to be told.
     notice: std::sync::Mutex<Option<String>>,
     db: Option<std::sync::Mutex<Db>>,
+    secrets: crate::secrets::Secrets,
 }
 
 impl Store {
@@ -98,6 +101,7 @@ impl Store {
         }
         let opened = Db::open(&dir)?;
         Ok(Self {
+            secrets: secrets_for(&dir),
             dir: Some(dir),
             _lock: Some(lock),
             _legacy_lock: legacy,
@@ -108,54 +112,83 @@ impl Store {
 
     /// A store that never touches the disk (used by one-shot CLI downloads).
     pub fn memory() -> Self {
-        Self { dir: None, _lock: None, _legacy_lock: None, notice: Default::default(), db: None }
+        Self {
+            dir: None,
+            _lock: None,
+            _legacy_lock: None,
+            notice: Default::default(),
+            db: None,
+            secrets: crate::secrets::Secrets::new(Path::new("")),
+        }
     }
 
     pub fn dir(&self) -> Option<&Path> {
         self.dir.as_deref()
     }
 
-    pub fn load_config(&self) -> Option<Config> {
-        self.read(SETTINGS)
+    pub fn load_config(&self) -> Result<Option<Config>, Error> {
+        self.read(SETTINGS).map(|value: Config| self.secrets.reveal(value)).transpose()
     }
 
     pub fn save_config(&self, config: &Config) -> Result<(), Error> {
-        self.write(SETTINGS, config)
+        let Some(dir) = &self.dir else {
+            return Ok(());
+        };
+        self.write(SETTINGS, &self.secrets.protect(config)?)?;
+        let saved: Config =
+            serde_json::from_slice(&std::fs::read(dir.join(SETTINGS))?).map_err(std::io::Error::other)?;
+        if self.secrets.reveal(saved)? != *config {
+            return Err(Error::Io(
+                "The protected settings could not be verified. The previous backup is kept; retry saving.".into(),
+            ));
+        }
+        Ok(())
     }
 
-    pub fn load_downloads(&self) -> Option<DownloadList> {
-        let db = self.db.as_ref()?;
+    pub fn load_downloads(&self) -> Result<Option<DownloadList>, Error> {
+        let Some(db) = &self.db else {
+            return Ok(None);
+        };
         {
             let db = db.lock_ok();
             if db.has_data("downloads") {
-                return Some(DownloadList { next_id: db.meta("next_id").unwrap_or(0), downloads: db.download_rows() });
+                let list = DownloadList { next_id: db.meta("next_id")?.unwrap_or(0), downloads: db.download_rows()? };
+                return self.secrets.reveal(list).map(Some);
             }
         }
-        let legacy: DownloadList = self.read(DOWNLOADS)?;
-        if self.save_downloads(&legacy).is_ok() {
-            self.retire(DOWNLOADS);
-        }
-        Some(legacy)
+        let Some(legacy) = self.read::<DownloadList>(DOWNLOADS) else {
+            return Ok(None);
+        };
+        let legacy = self.secrets.reveal(legacy)?;
+        self.save_downloads(&legacy)?;
+        self.retire(DOWNLOADS);
+        Ok(Some(legacy))
     }
 
     pub fn save_downloads(&self, list: &DownloadList) -> Result<(), Error> {
         let Some(db) = &self.db else { return Ok(()) };
-        let rows: Vec<(u64, &Record)> = list.downloads.iter().map(|r| (r.id, r)).collect();
+        let protected: DownloadList =
+            serde_json::from_value(self.secrets.protect(list)?).map_err(std::io::Error::other)?;
+        let rows: Vec<(u64, &Record)> = protected.downloads.iter().map(|r| (r.id, r)).collect();
         let mut db = db.lock_ok();
         db.save_downloads(&rows)?;
         db.set_meta("next_id", &list.next_id)
     }
 
-    pub fn load_stats(&self) -> Option<Stats> {
-        let db = self.db.as_ref()?;
-        if let Some(stats) = db.lock_ok().meta("stats") {
-            return Some(stats);
+    pub fn load_stats(&self) -> Result<Option<Stats>, Error> {
+        let Some(db) = &self.db else {
+            return Ok(None);
+        };
+        if let Some(stats) = db.lock_ok().meta("stats")? {
+            return Ok(Some(stats));
         }
-        let legacy: Stats = self.read(STATS)?;
+        let Some(legacy) = self.read::<Stats>(STATS) else {
+            return Ok(None);
+        };
         if self.save_stats(&legacy).is_ok() {
             self.retire(STATS);
         }
-        Some(legacy)
+        Ok(Some(legacy))
     }
 
     pub fn save_stats(&self, stats: &Stats) -> Result<(), Error> {
@@ -163,24 +196,30 @@ impl Store {
         db.lock_ok().set_meta("stats", stats)
     }
 
-    pub fn load_history(&self) -> Option<History> {
-        let db = self.db.as_ref()?;
+    pub fn load_history(&self) -> Result<Option<History>, Error> {
+        let Some(db) = &self.db else {
+            return Ok(None);
+        };
         {
             let db = db.lock_ok();
             if db.has_data("history") {
-                return Some(History { entries: db.history_rows() });
+                return self.secrets.reveal(History { entries: db.history_rows()? }).map(Some);
             }
         }
-        let legacy: History = self.read(HISTORY)?;
-        if self.save_history(&legacy).is_ok() {
-            self.retire(HISTORY);
-        }
-        Some(legacy)
+        let Some(legacy) = self.read::<History>(HISTORY) else {
+            return Ok(None);
+        };
+        let legacy = self.secrets.reveal(legacy)?;
+        self.save_history(&legacy)?;
+        self.retire(HISTORY);
+        Ok(Some(legacy))
     }
 
     pub fn save_history(&self, history: &History) -> Result<(), Error> {
         let Some(db) = &self.db else { return Ok(()) };
-        let rows: Vec<(u64, &crate::HistoryEntry)> = history.entries.iter().map(|e| (e.id, e)).collect();
+        let protected: History =
+            serde_json::from_value(self.secrets.protect(history)?).map_err(std::io::Error::other)?;
+        let rows: Vec<(u64, &crate::HistoryEntry)> = protected.entries.iter().map(|e| (e.id, e)).collect();
         db.lock_ok().save_history(&rows)
     }
 
@@ -261,26 +300,59 @@ pub(crate) fn peek<T: DeserializeOwned>(dir: &Path, name: &str) -> Option<T> {
     serde_json::from_slice(&std::fs::read(dir.join(name)).ok()?).ok()
 }
 
-pub(crate) fn peek_downloads(dir: &Path) -> Option<DownloadList> {
-    if let Some(db) = db::peek(dir).filter(|db| db.has_data("downloads")) {
-        return Some(DownloadList { next_id: db.meta("next_id").unwrap_or(0), downloads: db.download_rows() });
+pub(crate) fn try_peek_downloads(dir: &Path) -> Result<Option<DownloadList>, Error> {
+    let list = if let Some(db) = db::peek(dir)?.filter(|db| db.has_data("downloads")) {
+        Some(DownloadList { next_id: db.meta("next_id")?.unwrap_or(0), downloads: db.download_rows()? })
+    } else {
+        peek(dir, DOWNLOADS)
+    };
+    list.map(|value| crate::secrets::Secrets::new(dir).reveal(value)).transpose()
+}
+
+pub(crate) fn try_peek_stats(dir: &Path) -> Result<Option<Stats>, Error> {
+    if let Some(db) = db::peek(dir)?
+        && let Some(stats) = db.meta("stats")?
+    {
+        return Ok(Some(stats));
     }
-    peek(dir, DOWNLOADS)
+    Ok(peek(dir, STATS))
 }
 
 pub(crate) fn peek_stats(dir: &Path) -> Option<Stats> {
-    db::peek(dir).and_then(|db| db.meta("stats")).or_else(|| peek(dir, STATS))
+    try_peek_stats(dir).ok().flatten()
 }
 
-pub(crate) fn peek_history(dir: &Path) -> Option<History> {
-    if let Some(db) = db::peek(dir).filter(|db| db.has_data("history")) {
-        return Some(History { entries: db.history_rows() });
-    }
-    peek(dir, HISTORY)
+pub(crate) fn try_peek_history(dir: &Path) -> Result<Option<History>, Error> {
+    let history = if let Some(db) = db::peek(dir)?.filter(|db| db.has_data("history")) {
+        Some(History { entries: db.history_rows()? })
+    } else {
+        peek(dir, HISTORY)
+    };
+    history.map(|value| crate::secrets::Secrets::new(dir).reveal(value)).transpose()
+}
+
+pub(crate) fn try_peek_config(dir: &Path) -> Result<Option<Config>, Error> {
+    peek(dir, SETTINGS).map(|value: Config| crate::secrets::Secrets::new(dir).reveal(value)).transpose()
 }
 
 pub(crate) fn peek_config(dir: &Path) -> Option<Config> {
-    peek(dir, SETTINGS)
+    try_peek_config(dir).ok().flatten()
+}
+
+/// The data folder of a portable copy: `data` beside the executable, when a
+/// file named `portable` sits there (the Windows portable zip ships one).
+pub(crate) fn portable_data_dir(exe: &Path) -> Option<PathBuf> {
+    let folder = exe.parent()?;
+    folder.join("portable").is_file().then(|| folder.join("data"))
+}
+
+/// A portable folder moves between computers, so its secrets cannot be tied to
+/// one computer's credential store.
+fn secrets_for(dir: &Path) -> crate::secrets::Secrets {
+    let portable = dir.file_name().is_some_and(|name| name == "data")
+        && dir.parent().is_some_and(|folder| folder.join("portable").is_file());
+    let secrets = crate::secrets::Secrets::new(dir);
+    if portable { secrets.without_sealing() } else { secrets }
 }
 
 /// Moves the data folder of Velox, as the app was called before 0.7, to `new`
@@ -358,7 +430,7 @@ mod tests {
         std::fs::write(dir.join(db::FILE), b"this is not a database").unwrap();
         let _ = std::fs::remove_file(dir.join(format!("{}-wal", db::FILE)));
         let store = Store::open(dir.clone()).unwrap();
-        assert_eq!(store.load_downloads().unwrap().next_id, 7);
+        assert_eq!(store.load_downloads().unwrap().unwrap().next_id, 7);
         let aside =
             std::fs::read_dir(&dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().contains(".corrupt-"));
         assert!(aside, "the damaged file is kept for inspection");
@@ -374,11 +446,11 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join(DOWNLOADS), br#"{"next_id":42,"downloads":[]}"#).unwrap();
         let store = Store::open(dir.clone()).unwrap();
-        assert_eq!(store.load_downloads().unwrap().next_id, 42);
+        assert_eq!(store.load_downloads().unwrap().unwrap().next_id, 42);
         assert!(!dir.join(DOWNLOADS).exists() && dir.join("downloads.json.migrated").exists());
         drop(store);
         let store = Store::open(dir.clone()).unwrap();
-        assert_eq!(store.load_downloads().unwrap().next_id, 42, "read from the database now");
+        assert_eq!(store.load_downloads().unwrap().unwrap().next_id, 42, "read from the database now");
         drop(store);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -411,9 +483,69 @@ mod tests {
         history.entries.remove(1);
         history.entries.push(entry(9));
         store.save_history(&history).unwrap();
-        let ids: Vec<u64> = store.load_history().unwrap().entries.iter().map(|e| e.id).collect();
+        let ids: Vec<u64> = store.load_history().unwrap().unwrap().entries.iter().map(|e| e.id).collect();
         assert_eq!(ids, [3, 2, 9]);
         drop(store);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(all(test, windows))]
+mod credential_tests {
+    use super::*;
+
+    #[test]
+    fn a_portable_copy_keeps_its_data_beside_the_program_and_unsealed() {
+        let folder = std::env::temp_dir().join(format!("stewardget-portable-{}", crate::util::random_token()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let exe = folder.join("stewardget.exe");
+        assert_eq!(portable_data_dir(&exe), None);
+        std::fs::write(folder.join("portable"), b"").unwrap();
+        let data = portable_data_dir(&exe).unwrap();
+        assert_eq!(data, folder.join("data"));
+        let store = Store::open(data.clone()).unwrap();
+        let config = Config { api_token: Some("carried-token".into()), ..Default::default() };
+        store.save_config(&config).unwrap();
+        let text = std::fs::read_to_string(data.join(SETTINGS)).unwrap();
+        assert!(text.contains("carried-token") && !text.contains("stewardget-secret:"));
+        drop(store);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn plaintext_settings_migrate_and_invalid_envelopes_cannot_reset_them() {
+        let dir = std::env::temp_dir().join(format!("stewardget-credential-migration-{}", crate::util::random_token()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = Config {
+            proxy: Some("http://user:private-password@localhost:8080".into()),
+            api_token: Some("private-token".into()),
+            ..Default::default()
+        };
+        std::fs::write(dir.join(SETTINGS), serde_json::to_vec(&config).unwrap()).unwrap();
+        let store = Store::open(dir.clone()).unwrap();
+        let loaded = store.load_config().unwrap().unwrap();
+        assert_eq!(loaded, config);
+        store.save_config(&loaded).unwrap();
+        let bytes = std::fs::read(dir.join(SETTINGS)).unwrap();
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        assert!(!text.contains("private-password") && !text.contains("private-token"));
+        assert!(text.contains("stewardget-secret:v1:"));
+        assert_eq!(store.load_config().unwrap().unwrap(), config);
+        assert!(backup_path(&dir.join(SETTINGS)).exists(), "the original protected backup is retained");
+        let mut damaged: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        damaged["api_token"] = "stewardget-secret:v1:bad:bad:bad".into();
+        let damaged = serde_json::to_vec(&damaged).unwrap();
+        std::fs::write(dir.join(SETTINGS), &damaged).unwrap();
+        assert!(store.load_config().is_err());
+        assert_eq!(std::fs::read(dir.join(SETTINGS)).unwrap(), damaged, "failure must preserve settings");
+        drop(store);
+        // This test owns a unique namespace. Remove only its newly created key.
+        use sha2::Digest;
+        let id: String = sha2::Sha256::digest(dir.canonicalize().unwrap().to_string_lossy().as_bytes())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        keyring::Entry::new("dev.stewardget.StewardGet", &format!("data-{id}")).unwrap().delete_credential().unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -133,30 +133,48 @@ pub fn shareable_settings(config: &Config) -> Result<String, Error> {
     c.mcp_token = None;
     c.control_token = None;
     c.remote_notify = c.remote_notify.without_secrets();
-    serde_json::to_string_pretty(&c).map_err(|e| Error::Io(e.to_string()))
+    serde_json::to_string_pretty(&crate::secrets::redact(&c)?).map_err(|e| Error::Io(e.to_string()))
 }
 
 /// Writes a backup zip: settings (no tokens), history, statistics and the download list.
 pub fn export_backup(data_dir: &Path, config: &Config, dest: &Path) -> Result<(), Error> {
-    let file = fs::File::create(dest)?;
-    let mut zip = zip::ZipWriter::new(file);
-    let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    let io = |e: zip::result::ZipError| Error::Io(e.to_string());
-    zip.start_file("settings.json", opts).map_err(io)?;
-    zip.write_all(shareable_settings(config)?.as_bytes())?;
+    let settings = shareable_settings(config)?;
     // The lists live in the database; the backup keeps the plain JSON format.
     let lists = [
-        ("history.json", crate::store::peek_history(data_dir).and_then(|v| serde_json::to_vec(&v).ok())),
-        ("stats.json", crate::store::peek_stats(data_dir).and_then(|v| serde_json::to_vec(&v).ok())),
-        ("downloads.json", crate::store::peek_downloads(data_dir).and_then(|v| serde_json::to_vec(&v).ok())),
+        (
+            "history.json",
+            crate::store::try_peek_history(data_dir)?
+                .map(|value| {
+                    crate::secrets::redact(&value)
+                        .and_then(|value| serde_json::to_vec(&value).map_err(|error| Error::Io(error.to_string())))
+                })
+                .transpose()?,
+        ),
+        ("stats.json", crate::store::try_peek_stats(data_dir)?.and_then(|v| serde_json::to_vec(&v).ok())),
+        (
+            "downloads.json",
+            crate::store::try_peek_downloads(data_dir)?
+                .map(|value| {
+                    crate::secrets::redact(&value)
+                        .and_then(|value| serde_json::to_vec(&value).map_err(|error| Error::Io(error.to_string())))
+                })
+                .transpose()?,
+        ),
     ];
-    for (name, bytes) in lists {
-        if let Some(bytes) = bytes {
-            zip.start_file(name, opts).map_err(io)?;
-            zip.write_all(&bytes)?;
+    crate::fsio::write_atomic_with(dest, |file| {
+        let mut zip = zip::ZipWriter::new(file);
+        let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        zip.start_file("settings.json", opts).map_err(io::Error::other)?;
+        zip.write_all(settings.as_bytes())?;
+        for (name, bytes) in lists {
+            if let Some(bytes) = bytes {
+                zip.start_file(name, opts).map_err(io::Error::other)?;
+                zip.write_all(&bytes)?;
+            }
         }
-    }
-    zip.finish().map_err(io)?;
+        zip.finish().map_err(io::Error::other)?;
+        Ok(())
+    })?;
     Ok(())
 }
 

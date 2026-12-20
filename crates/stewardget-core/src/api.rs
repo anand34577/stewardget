@@ -56,21 +56,25 @@ const MAX_CONNECTIONS: usize = 64;
 
 pub(crate) async fn serve(listener: TcpListener, inner: Weak<Inner>, stop: CancellationToken) {
     let slots = std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS));
+    let mut clients = tokio::task::JoinSet::new();
     loop {
         let accepted = tokio::select! {
-            _ = stop.cancelled() => return,
+            _ = stop.cancelled() => break,
+            _ = clients.join_next(), if !clients.is_empty() => continue,
             a = listener.accept() => a,
         };
         let Ok((stream, _)) = accepted else { continue };
         let Ok(slot) = std::sync::Arc::clone(&slots).try_acquire_owned() else { continue };
         let inner = inner.clone();
-        tokio::spawn(async move {
+        clients.spawn(async move {
             let _slot = slot;
             // Reading the request is limited to 10 s inside `handle`; asking
             // yt-dlp about a video page can take a good while longer.
             let _ = tokio::time::timeout(Duration::from_secs(150), handle(stream, inner)).await;
         });
     }
+    clients.abort_all();
+    while clients.join_next().await.is_some() {}
 }
 
 struct Request {

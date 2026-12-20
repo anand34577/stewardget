@@ -6,6 +6,35 @@ All notable changes to StewardGet are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-19
+
+### Added
+- **Saved passwords and tokens are encrypted.** Proxy and mail passwords, access tokens, cookies and other request headers are encrypted on disk, with the key held by Windows Credential Manager, the macOS Keychain or the Linux Secret Service. Existing settings are converted the first time they are saved. Where no credential store is available (a headless server, a container) and in portable folders, they stay as before in files only you can read. Exported backups leave them out.
+- A **proxy per download**, in the Add and Properties dialogs.
+- A **redirect limit** in Settings > Network. HTTPS links are never redirected to plain HTTP.
+- **Drag a download** onto another to change its place in the queue.
+- **Import a CSV file** of links, in the app and with `stewardget get -i`.
+- **Restore section** in Settings puts one section back to its defaults.
+
+### Changed
+- Settings apply as you change them.
+- A server that offers an empty file is now reported instead of saved. Allow it in the Add or Properties dialog, or with `--allow-empty`.
+- Light theme accents and text have stronger contrast.
+- Updated rfd, tray-icon, SQLite and other dependencies, including fixes for published advisories in lettre, serde_json and url.
+
+### Fixed
+- The Windows portable zip now really keeps its settings and download list in its own `data` folder. It used the per-user location before.
+- Partial data is kept when its progress record is missing or damaged, instead of being overwritten.
+- A finished download never replaces a file that appeared under the same name in the meantime.
+- A damaged, locked or unreadable database is reported instead of being silently emptied, and failed saves and backups are no longer ignored.
+- A download task that stops unexpectedly shows as failed instead of staying active.
+- A rejected resume (HTTP 416) starts the file again instead of failing.
+- A failed after-download program or action is shown on the download.
+- A yt-dlp update that takes too long is stopped instead of being left running.
+- Closing the app can no longer hang on a stuck transfer.
+- Cookies and passwords are not sent to a different site that a video playlist points to.
+- Re-adding a removed download waits for the old one to finish writing.
+
 ## [0.15.1] - 2026-11-18
 
 ### Fixed
