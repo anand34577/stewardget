@@ -6,6 +6,8 @@ All notable changes to Downweave (StewardGet before 0.17, Velox before 0.7) are 
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-23
+
 ### Added
 - **Notice of new versions.** Downweave asks GitHub once a day whether a new stable release is out, and shows a small card with Get it, Later and Skip this one. Switch it off in Settings > Privacy & data.
 - Pasting the address of a video page offers **Find video** and goes straight to the list of qualities, instead of saving the page itself.
