@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-PANEL = (17, 20, 28)  # flat dark slate, the app's own background
+PANEL = (22, 24, 27)  # the dark theme's sidebar colour
 
 
 def panel(width: int, height: int, icon: Image.Image) -> Image.Image:

@@ -73,7 +73,7 @@ jobs:
             cargo build --release --locked --target aarch64-apple-darwin
             cargo build --release --locked --target x86_64-apple-darwin
             mkdir -p target/release
-            for bin in stewardget stewardget-gui; do
+            for bin in downweave downweave-gui; do
               lipo -create -output "target/release/$bin" \
                 "target/aarch64-apple-darwin/release/$bin" "target/x86_64-apple-darwin/release/$bin"
             done
@@ -88,16 +88,16 @@ jobs:
         run: |
           arch=${NAME#windows-}
           mkdir -p "bin/$arch" dist
-          cp target/release/stewardget-gui.exe target/release/stewardget.exe "bin/$arch/"
-          dir="StewardGet-$VERSION-$NAME-portable"
+          cp target/release/downweave-gui.exe target/release/downweave.exe "bin/$arch/"
+          dir="Downweave-$VERSION-$NAME-portable"
           mkdir -p "$dir"
-          cp target/release/stewardget-gui.exe target/release/stewardget.exe LICENSE-MIT LICENSE-APACHE "$dir/"
+          cp target/release/downweave-gui.exe target/release/downweave.exe LICENSE-MIT LICENSE-APACHE "$dir/"
           printf '%s\r\n' \
-            "StewardGet keeps its settings, download list and statistics in the data folder" \
+            "Downweave keeps its settings, download list and statistics in the data folder" \
             "next to this file, so the whole folder can live on a USB drive." \
             "Delete this file to use the normal per-user location instead." > "$dir/portable"
-          7z a -tzip "dist/StewardGet-$NAME-portable.zip" "$dir" > /dev/null
-          ./bin/$arch/stewardget.exe --version
+          7z a -tzip "dist/Downweave-$NAME-portable.zip" "$dir" > /dev/null
+          ./bin/$arch/downweave.exe --version
 
       - name: Package (Linux)
         if: runner.os == 'Linux'
@@ -116,33 +116,33 @@ jobs:
         run: |
           arch=${NAME#linux-}
           # .deb
-          sudo apt-get install -y "./dist/stewardget-linux-$arch.deb"
-          stewardget --version
-          desktop-file-validate /usr/share/applications/dev.stewardget.StewardGet.desktop || true
-          sudo apt-get remove -y stewardget
+          sudo apt-get install -y "./dist/downweave-linux-$arch.deb"
+          downweave --version
+          desktop-file-validate /usr/share/applications/dev.downweave.Downweave.desktop || true
+          sudo apt-get remove -y downweave
           # install.sh from a local copy of the release files
           (cd dist && sha256sum * > "$RUNNER_TEMP/SHA256SUMS.txt") && cp "$RUNNER_TEMP/SHA256SUMS.txt" dist/
-          STEWARDGET_MIRROR="file://$PWD/dist" sh packaging/install.sh --no-launch
-          "$HOME/.local/bin/stewardget" --version
-          test -f "$HOME/.local/share/applications/dev.stewardget.StewardGet.desktop"
+          DOWNWEAVE_MIRROR="file://$PWD/dist" sh packaging/install.sh --no-launch
+          "$HOME/.local/bin/downweave" --version
+          test -f "$HOME/.local/share/applications/dev.downweave.Downweave.desktop"
           sh packaging/install.sh --uninstall
-          test ! -e "$HOME/.local/bin/stewardget"
+          test ! -e "$HOME/.local/bin/downweave"
           rm dist/SHA256SUMS.txt
           # .rpm, in a Fedora container
           if [ "$arch" = x64 ]; then
             docker run --rm -v "$PWD/dist:/dist:ro" fedora:latest \
-              sh -c "dnf install -y -q /dist/stewardget-linux-x64.rpm && stewardget --version"
+              sh -c "dnf install -y -q /dist/downweave-linux-x64.rpm && downweave --version"
           fi
 
       - name: Test the packages (macOS)
         if: runner.os == 'macOS'
         run: |
           (cd dist && shasum -a 256 * > "$RUNNER_TEMP/SHA256SUMS.txt") && cp "$RUNNER_TEMP/SHA256SUMS.txt" dist/
-          STEWARDGET_MIRROR="file://$PWD/dist" sh packaging/install.sh --no-launch
-          /Applications/StewardGet.app/Contents/MacOS/stewardget --version
-          codesign --verify --deep --strict /Applications/StewardGet.app
+          DOWNWEAVE_MIRROR="file://$PWD/dist" sh packaging/install.sh --no-launch
+          /Applications/Downweave.app/Contents/MacOS/downweave --version
+          codesign --verify --deep --strict /Applications/Downweave.app
           sh packaging/install.sh --uninstall
-          test ! -e /Applications/StewardGet.app
+          test ! -e /Applications/Downweave.app
           rm dist/SHA256SUMS.txt
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -189,26 +189,26 @@ jobs:
             "-DBinArm64=$(cygpath -w "$PWD/bin/arm64")" \
             "-DImages=$(cygpath -w "$PWD/build/wizard")" \
             "-DOutputDir=$(cygpath -w "$PWD/dist")" \
-            packaging/windows/stewardget.iss
+            packaging/windows/downweave.iss
           ls -l dist
       - name: Test the installer
         shell: pwsh
         run: |
-          $dir = Join-Path $env:RUNNER_TEMP 'StewardGet test'
-          $p = Start-Process dist\StewardGet-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=`"$dir`"", '/TASKS=path' -Wait -PassThru
+          $dir = Join-Path $env:RUNNER_TEMP 'Downweave test'
+          $p = Start-Process dist\Downweave-Setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=`"$dir`"", '/TASKS=path' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "setup exit code $($p.ExitCode)" }
-          & "$dir\stewardget.exe" --version
-          if ($LASTEXITCODE -ne 0) { throw 'stewardget.exe did not run' }
+          & "$dir\downweave.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw 'downweave.exe did not run' }
           if (-not ([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' -contains $dir)) { throw 'not on PATH' }
           $p = Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "uninstall exit code $($p.ExitCode)" }
           Start-Sleep -Seconds 2
-          if (Test-Path "$dir\stewardget.exe") { throw 'files left behind' }
+          if (Test-Path "$dir\downweave.exe") { throw 'files left behind' }
           if ([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' -contains $dir) { throw 'PATH entry left behind' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pkg-windows-installer
-          path: dist/StewardGet-Setup.exe
+          path: dist/Downweave-Setup.exe
           if-no-files-found: error
 
   publish:
@@ -232,7 +232,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/firefox"
           cp -r extension/. "$RUNNER_TEMP/firefox/"
           mv "$RUNNER_TEMP/firefox/manifest.firefox.json" "$RUNNER_TEMP/firefox/manifest.json"
-          (cd extension && zip -qr ../dist/stewardget-browser-extension.zip . -x README.md manifest.firefox.json)
+          (cd extension && zip -qr ../dist/downweave-browser-extension.zip . -x README.md manifest.firefox.json)
           cp packaging/install.sh packaging/install.ps1 dist/
       - name: Sign the Firefox add-on (when AMO keys are configured)
         env:
@@ -240,12 +240,12 @@ jobs:
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
         run: |
           if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
-            echo "No AMO_JWT_ISSUER / AMO_JWT_SECRET secrets: skipping stewardget-firefox.xpi."
+            echo "No AMO_JWT_ISSUER / AMO_JWT_SECRET secrets: skipping downweave-firefox.xpi."
             exit 0
           fi
           npx --yes web-ext@8.2.0 sign --channel=unlisted --source-dir "$RUNNER_TEMP/firefox" \
             --artifacts-dir "$RUNNER_TEMP/xpi" --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"
-          cp "$RUNNER_TEMP"/xpi/*.xpi dist/stewardget-firefox.xpi
+          cp "$RUNNER_TEMP"/xpi/*.xpi dist/downweave-firefox.xpi
       - name: Checksums
         run: |
           cd dist
@@ -268,31 +268,31 @@ jobs:
 
           | System | Download |
           |---|---|
-          | Windows 10/11 (x64 and ARM64) | **StewardGet-Setup.exe**, or the portable zip |
-          | macOS 11+ (Apple silicon and Intel) | **StewardGet-macos.dmg** |
-          | Debian, Ubuntu, Mint | **stewardget-linux-x64.deb** / **stewardget-linux-arm64.deb** |
-          | Fedora, openSUSE, RHEL | **stewardget-linux-x64.rpm** / **stewardget-linux-arm64.rpm** |
+          | Windows 10/11 (x64 and ARM64) | **Downweave-Setup.exe**, or the portable zip |
+          | macOS 11+ (Apple silicon and Intel) | **Downweave-macos.dmg** |
+          | Debian, Ubuntu, Mint | **downweave-linux-x64.deb** / **downweave-linux-arm64.deb** |
+          | Fedora, openSUSE, RHEL | **downweave-linux-x64.rpm** / **downweave-linux-arm64.rpm** |
           | Any Linux | the install script below, or the .tar.gz |
 
           Or install from a terminal:
 
           ```sh
           # Linux and macOS
-          curl -fsSL https://github.com/anand34577/stewardget/releases/latest/download/install.sh | sh
+          curl -fsSL https://github.com/anand34577/downweave/releases/latest/download/install.sh | sh
           ```
 
           ```powershell
           # Windows (PowerShell)
-          irm https://github.com/anand34577/stewardget/releases/latest/download/install.ps1 | iex
+          irm https://github.com/anand34577/downweave/releases/latest/download/install.ps1 | iex
           ```
 
           Then connect your browser from **Settings › Browser** in the app. Step-by-step guides are in the
-          [wiki](https://github.com/anand34577/stewardget/wiki). The builds are not code-signed yet; the
-          [installation guide](https://github.com/anand34577/stewardget/wiki/Installation) explains the one-time
+          [wiki](https://github.com/anand34577/downweave/wiki). The builds are not code-signed yet; the
+          [installation guide](https://github.com/anand34577/downweave/wiki/Installation) explains the one-time
           warning Windows and macOS show. `SHA256SUMS.txt` lists the checksum of every file.
           EOF
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" dist/* --title "StewardGet ${TAG#v}" --notes-file notes.md --verify-tag
+        run: gh release create "$TAG" dist/* --title "Downweave ${TAG#v}" --notes-file notes.md --verify-tag

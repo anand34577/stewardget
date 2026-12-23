@@ -1,25 +1,25 @@
 #!/bin/sh
-# StewardGet installer for Linux and macOS.
+# Downweave installer for Linux and macOS.
 #
-#   curl -fsSL https://github.com/anand34577/stewardget/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/anand34577/downweave/releases/latest/download/install.sh | sh
 #
 # Options (pass them with `sh -s -- <options>` when piping):
-#   --uninstall     remove StewardGet (your settings and downloads stay)
+#   --uninstall     remove Downweave (your settings and downloads stay)
 #   --purge         with --uninstall: also delete settings, download list and statistics
-#   --no-launch     don't open StewardGet after installing
+#   --no-launch     don't open Downweave after installing
 #   --version X.Y.Z install that release instead of the latest
 #
 # Linux: installs into ~/.local (or /usr/local when run as root; override with
-# STEWARDGET_PREFIX). macOS: installs StewardGet.app into /Applications (or
-# ~/Applications) and links the `stewardget` command into /usr/local/bin or ~/.local/bin.
+# DOWNWEAVE_PREFIX). macOS: installs Downweave.app into /Applications (or
+# ~/Applications) and links the `downweave` command into /usr/local/bin or ~/.local/bin.
 #
-# Every download is checked against the release's SHA256SUMS.txt. STEWARDGET_MIRROR
+# Every download is checked against the release's SHA256SUMS.txt. DOWNWEAVE_MIRROR
 # points the installer at another copy of the release files.
 
 set -eu
 
-REPO="anand34577/stewardget"
-APP_ID="dev.stewardget.StewardGet"
+REPO="anand34577/downweave"
+APP_ID="dev.downweave.Downweave"
 
 say() { printf '%s\n' "$*"; }
 info() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
@@ -32,7 +32,7 @@ die() {
 uninstall=0
 purge=0
 launch=1
-version="${STEWARDGET_VERSION:-}"
+version="${DOWNWEAVE_VERSION:-}"
 while [ $# -gt 0 ]; do
   case $1 in
     --uninstall) uninstall=1 ;;
@@ -65,18 +65,18 @@ esac
 case $(uname -m) in
   x86_64 | amd64) arch=x64 ;;
   aarch64 | arm64) arch=arm64 ;;
-  *) die "unsupported processor: $(uname -m). StewardGet has builds for x86-64 and ARM64." ;;
+  *) die "unsupported processor: $(uname -m). Downweave has builds for x86-64 and ARM64." ;;
 esac
 
-if [ -n "${STEWARDGET_MIRROR:-}" ]; then
-  base=${STEWARDGET_MIRROR%/}
+if [ -n "${DOWNWEAVE_MIRROR:-}" ]; then
+  base=${DOWNWEAVE_MIRROR%/}
 elif [ -n "$version" ]; then
   base="https://github.com/$REPO/releases/download/v$version"
 else
   base="https://github.com/$REPO/releases/latest/download"
 fi
 
-tmp=$(mktemp -d 2>/dev/null || mktemp -d -t stewardget)
+tmp=$(mktemp -d 2>/dev/null || mktemp -d -t downweave)
 cleanup() {
   if [ -n "${mounted:-}" ]; then hdiutil detach -quiet "$mounted" 2>/dev/null || true; fi
   rm -rf "$tmp"
@@ -86,7 +86,7 @@ trap 'exit 130' INT TERM
 
 fetch() {
   if command -v curl > /dev/null 2>&1; then
-    if [ -n "${STEWARDGET_MIRROR:-}" ]; then
+    if [ -n "${DOWNWEAVE_MIRROR:-}" ]; then
       curl -fsSL --retry 3 -o "$2" "$1"
     else
       # HTTPS only, also after redirects.
@@ -95,7 +95,7 @@ fetch() {
   elif command -v wget > /dev/null 2>&1; then
     wget -q --tries=3 -O "$2" "$1"
   else
-    die "curl or wget is needed to download StewardGet"
+    die "curl or wget is needed to download Downweave"
   fi
 }
 
@@ -134,7 +134,7 @@ on_path() {
 path_hint() {
   on_path "$1" && return 0
   say ""
-  say "To run \`stewardget\` from a terminal, add $1 to your PATH:"
+  say "To run \`downweave\` from a terminal, add $1 to your PATH:"
   case ${SHELL:-} in
     */fish) say "  fish_add_path $1" ;;
     */zsh) say "  echo 'export PATH=\"$1:\$PATH\"' >> ~/.zshrc" ;;
@@ -143,20 +143,23 @@ path_hint() {
   say "then open a new terminal."
 }
 
-# ---- Velox -------------------------------------------------------------------
-# StewardGet was called Velox before 0.7. A running Velox is closed (it saves its
-# progress first) and its program files go; StewardGet takes over its data and
-# login item the first time it starts.
+# ---- Earlier names -----------------------------------------------------------
+# Downweave was called StewardGet before 0.17 and Velox before 0.7. A running one
+# is closed (it saves its progress first) and its program files go; Downweave
+# takes over its data and login item the first time it starts.
+# Each entry is <command>:<app name>.
+earlier="stewardget:StewardGet velox:Velox"
 
-quit_velox() {
-  command -v pgrep > /dev/null 2>&1 && pgrep -x velox-gui > /dev/null 2>&1 || return 0
-  info "Closing Velox (it saves its progress first)"
-  if [ -x "$1" ]; then "$1" --quit > /dev/null 2>&1 || true; fi
+# quit_earlier <command> <path of its desktop app>
+quit_earlier() {
+  command -v pgrep > /dev/null 2>&1 && pgrep -x "$1-gui" > /dev/null 2>&1 || return 0
+  info "Closing $1 (it saves its progress first)"
+  if [ -x "$2" ]; then "$2" --quit > /dev/null 2>&1 || true; fi
   i=0
-  while pgrep -x velox-gui > /dev/null 2>&1 && [ $i -lt 20 ]; do
+  while pgrep -x "$1-gui" > /dev/null 2>&1 && [ $i -lt 20 ]; do
     sleep 0.5
     i=$((i + 1))
-    if [ $i -eq 10 ]; then pkill -TERM -x velox-gui 2>/dev/null || true; fi
+    if [ $i -eq 10 ]; then pkill -TERM -x "$1-gui" 2>/dev/null || true; fi
   done
   return 0
 }
@@ -164,8 +167,8 @@ quit_velox() {
 # ---- Linux ------------------------------------------------------------------
 
 linux_prefix() {
-  if [ -n "${STEWARDGET_PREFIX:-}" ]; then
-    printf '%s' "$STEWARDGET_PREFIX"
+  if [ -n "${DOWNWEAVE_PREFIX:-}" ]; then
+    printf '%s' "$DOWNWEAVE_PREFIX"
   elif [ "$(id -u)" = 0 ]; then
     printf '/usr/local'
   else
@@ -174,7 +177,7 @@ linux_prefix() {
 }
 
 linux_data_dir() {
-  printf '%s/stewardget' "${XDG_DATA_HOME:-$HOME/.local/share}"
+  printf '%s/downweave' "${XDG_DATA_HOME:-$HOME/.local/share}"
 }
 
 refresh_desktop() {
@@ -188,8 +191,8 @@ refresh_desktop() {
 
 linux_uninstall() {
   prefix=$(linux_prefix)
-  info "Removing StewardGet from $prefix"
-  rm -f "$prefix/bin/stewardget" "$prefix/bin/stewardget-gui" \
+  info "Removing Downweave from $prefix"
+  rm -f "$prefix/bin/downweave" "$prefix/bin/downweave-gui" \
     "$prefix/share/applications/$APP_ID.desktop" \
     "$prefix/share/metainfo/$APP_ID.metainfo.xml"
   for size in 512 128 48 32 16; do
@@ -201,56 +204,61 @@ linux_uninstall() {
     rm -rf "$(linux_data_dir)"
     say "Settings, download list and statistics deleted."
   fi
-  say "StewardGet is removed. Your downloaded files were not touched."
+  say "Downweave is removed. Your downloaded files were not touched."
 }
 
 linux_install() {
   if ldd --version 2>&1 | grep -qi musl; then
-    die "this Linux uses musl (e.g. Alpine). StewardGet's builds need glibc; build from source instead: https://github.com/$REPO#build-from-source"
+    die "this Linux uses musl (e.g. Alpine). Downweave's builds need glibc; build from source instead: https://github.com/$REPO#build-from-source"
   fi
-  if command -v dpkg-query > /dev/null 2>&1 && dpkg-query -W -f='${Status}' stewardget 2>/dev/null | grep -q "ok installed"; then
-    warn "the stewardget .deb package is installed too. Remove it (sudo apt remove stewardget) to avoid two copies."
+  if command -v dpkg-query > /dev/null 2>&1 && dpkg-query -W -f='${Status}' downweave 2>/dev/null | grep -q "ok installed"; then
+    warn "the downweave .deb package is installed too. Remove it (sudo apt remove downweave) to avoid two copies."
   fi
-  if command -v dpkg-query > /dev/null 2>&1 && dpkg-query -W -f='${Status}' velox 2>/dev/null | grep -q "ok installed"; then
-    warn "the velox .deb package (StewardGet's earlier name) is installed. Remove it with: sudo apt remove velox"
-  fi
+  for old in $earlier; do
+    if command -v dpkg-query > /dev/null 2>&1 && dpkg-query -W -f='${Status}' "${old%%:*}" 2>/dev/null | grep -q "ok installed"; then
+      warn "the ${old%%:*} .deb package (Downweave's earlier name) is installed. Remove it with: sudo apt remove ${old%%:*}"
+    fi
+  done
 
-  file="stewardget-linux-$arch.tar.gz"
+  file="downweave-linux-$arch.tar.gz"
   download "$file"
   tar -xzf "$tmp/$file" -C "$tmp"
-  src=$(find "$tmp" -maxdepth 1 -type d -name 'stewardget-*-linux-*' | head -n 1)
+  src=$(find "$tmp" -maxdepth 1 -type d -name 'downweave-*-linux-*' | head -n 1)
   [ -n "$src" ] || die "the archive has an unexpected layout"
 
   if [ -f "$src/GLIBC_MIN" ] && ldd --version > /dev/null 2>&1; then
     have=$(ldd --version 2>&1 | head -n 1 | grep -o '[0-9]\+\.[0-9]\+' | tail -n 1)
     need=$(cat "$src/GLIBC_MIN")
     if [ -n "$have" ] && [ "$(printf '%s\n%s\n' "$need" "$have" | sort -V | head -n 1)" != "$need" ]; then
-      die "StewardGet needs glibc $need or newer, this system has $have (e.g. Ubuntu 22.04+, Debian 12+, Fedora 36+)."
+      die "Downweave needs glibc $need or newer, this system has $have (e.g. Ubuntu 22.04+, Debian 12+, Fedora 36+)."
     fi
   fi
 
   prefix=$(linux_prefix)
   info "Installing into $prefix"
-  mkdir -p "$prefix/bin" || die "can't write to $prefix (set STEWARDGET_PREFIX, or run with sudo for /usr/local)"
-  if [ -e "$prefix/bin/velox-gui" ]; then
-    quit_velox "$prefix/bin/velox-gui"
-    info "Replacing Velox, StewardGet's earlier name"
-    rm -f "$prefix/bin/velox" "$prefix/bin/velox-gui" \
-      "$prefix/share/applications/dev.velox.Velox.desktop" \
-      "$prefix/share/metainfo/dev.velox.Velox.metainfo.xml"
+  mkdir -p "$prefix/bin" || die "can't write to $prefix (set DOWNWEAVE_PREFIX, or run with sudo for /usr/local)"
+  for old in $earlier; do
+    cmd=${old%%:*}
+    id="dev.$cmd.${old##*:}"
+    [ -e "$prefix/bin/$cmd-gui" ] || continue
+    quit_earlier "$cmd" "$prefix/bin/$cmd-gui"
+    info "Replacing ${old##*:}, Downweave's earlier name"
+    rm -f "$prefix/bin/$cmd" "$prefix/bin/$cmd-gui" \
+      "$prefix/share/applications/$id.desktop" \
+      "$prefix/share/metainfo/$id.metainfo.xml"
     for size in 512 128 48 32 16; do
-      rm -f "$prefix/share/icons/hicolor/${size}x$size/apps/dev.velox.Velox.png"
+      rm -f "$prefix/share/icons/hicolor/${size}x$size/apps/$id.png"
     done
-  fi
-  # Copy then rename, so a running StewardGet keeps working until it restarts.
-  for b in stewardget stewardget-gui; do
+  done
+  # Copy then rename, so a running Downweave keeps working until it restarts.
+  for b in downweave downweave-gui; do
     cp "$src/bin/$b" "$prefix/bin/.$b.new"
     chmod 755 "$prefix/bin/.$b.new"
     mv -f "$prefix/bin/.$b.new" "$prefix/bin/$b"
   done
   mkdir -p "$prefix/share/applications" "$prefix/share/metainfo"
   # Absolute path: ~/.local/bin is often not on the PATH desktop sessions use.
-  sed "s|^Exec=stewardget-gui|Exec=\"$prefix/bin/stewardget-gui\"|" "$src/share/applications/$APP_ID.desktop" \
+  sed "s|^Exec=downweave-gui|Exec=\"$prefix/bin/downweave-gui\"|" "$src/share/applications/$APP_ID.desktop" \
     > "$prefix/share/applications/$APP_ID.desktop"
   cp "$src/share/metainfo/$APP_ID.metainfo.xml" "$prefix/share/metainfo/"
   for size in 512 128 48 32 16; do
@@ -259,21 +267,21 @@ linux_install() {
   done
   refresh_desktop "$prefix"
 
-  installed=$("$prefix/bin/stewardget" --version 2>/dev/null) ||
-    die "StewardGet was copied to $prefix/bin but does not run on this system. Please report it: https://github.com/$REPO/issues"
+  installed=$("$prefix/bin/downweave" --version 2>/dev/null) ||
+    die "Downweave was copied to $prefix/bin but does not run on this system. Please report it: https://github.com/$REPO/issues"
   say ""
   info "$installed is installed"
-  say "  Desktop app: StewardGet in your applications menu (or run stewardget-gui)"
-  say "  Terminal:    stewardget"
+  say "  Desktop app: Downweave in your applications menu (or run downweave-gui)"
+  say "  Terminal:    downweave"
   say "  Uninstall:   curl -fsSL https://github.com/$REPO/releases/latest/download/install.sh | sh -s -- --uninstall"
   path_hint "$prefix/bin"
 
   if [ "$launch" = 1 ] && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }; then
-    if command -v pgrep > /dev/null 2>&1 && pgrep -x stewardget-gui > /dev/null 2>&1; then
+    if command -v pgrep > /dev/null 2>&1 && pgrep -x downweave-gui > /dev/null 2>&1; then
       say ""
-      say "StewardGet is running. Quit and reopen it to use the new version."
+      say "Downweave is running. Quit and reopen it to use the new version."
     else
-      nohup "$prefix/bin/stewardget-gui" > /dev/null 2>&1 &
+      nohup "$prefix/bin/downweave-gui" > /dev/null 2>&1 &
     fi
   fi
 }
@@ -289,25 +297,25 @@ mac_bin_dir() {
 }
 
 mac_quit() {
-  if pgrep -x stewardget-gui > /dev/null 2>&1; then
-    info "Closing StewardGet (it saves its progress first)"
-    # `--quit` works even when the close button only minimises StewardGet.
-    app_bin="/Applications/StewardGet.app/Contents/MacOS/stewardget-gui"
-    [ -x "$app_bin" ] || app_bin="$HOME/Applications/StewardGet.app/Contents/MacOS/stewardget-gui"
+  if pgrep -x downweave-gui > /dev/null 2>&1; then
+    info "Closing Downweave (it saves its progress first)"
+    # `--quit` works even when the close button only minimises Downweave.
+    app_bin="/Applications/Downweave.app/Contents/MacOS/downweave-gui"
+    [ -x "$app_bin" ] || app_bin="$HOME/Applications/Downweave.app/Contents/MacOS/downweave-gui"
     if [ -x "$app_bin" ]; then
       "$app_bin" --quit > /dev/null 2>&1 || true
     fi
-    if pgrep -x stewardget-gui > /dev/null 2>&1; then
-      osascript -e 'tell application id "dev.stewardget.StewardGet" to quit' > /dev/null 2>&1 || true
+    if pgrep -x downweave-gui > /dev/null 2>&1; then
+      osascript -e 'tell application id "dev.downweave.Downweave" to quit' > /dev/null 2>&1 || true
     fi
     i=0
-    while pgrep -x stewardget-gui > /dev/null 2>&1 && [ $i -lt 20 ]; do
+    while pgrep -x downweave-gui > /dev/null 2>&1 && [ $i -lt 20 ]; do
       sleep 0.5
       i=$((i + 1))
-      # Progress is saved every second, so a plain TERM after 5 s loses nothing.
-      if [ $i -eq 10 ]; then pkill -TERM -x stewardget-gui 2>/dev/null || true; fi
+      # Progress is saved every 3 seconds, so a plain TERM after 5 s loses next to nothing.
+      if [ $i -eq 10 ]; then pkill -TERM -x downweave-gui 2>/dev/null || true; fi
     done
-    pgrep -x stewardget-gui > /dev/null 2>&1 && die "StewardGet is still running. Quit it, then run the installer again."
+    pgrep -x downweave-gui > /dev/null 2>&1 && die "Downweave is still running. Quit it, then run the installer again."
   fi
   return 0
 }
@@ -315,38 +323,42 @@ mac_quit() {
 mac_uninstall() {
   mac_quit
   for dir in /Applications "$HOME/Applications"; do
-    if [ -d "$dir/StewardGet.app" ]; then
-      info "Removing $dir/StewardGet.app"
-      rm -rf "$dir/StewardGet.app"
+    if [ -d "$dir/Downweave.app" ]; then
+      info "Removing $dir/Downweave.app"
+      rm -rf "$dir/Downweave.app"
     fi
   done
   for dir in /usr/local/bin "$HOME/.local/bin"; do
-    if [ -L "$dir/stewardget" ]; then rm -f "$dir/stewardget"; fi
+    if [ -L "$dir/downweave" ]; then rm -f "$dir/downweave"; fi
   done
   rm -f "$HOME/Library/LaunchAgents/$APP_ID.plist"
   if [ "$purge" = 1 ]; then
     rm -rf "$HOME/Library/Application Support/$APP_ID"
     say "Settings, download list and statistics deleted."
   fi
-  say "StewardGet is removed. Your downloaded files were not touched."
+  say "Downweave is removed. Your downloaded files were not touched."
 }
 
 mac_install() {
   major=$(sw_vers -productVersion | cut -d. -f1)
-  [ "$major" -ge 11 ] 2>/dev/null || die "StewardGet needs macOS 11 (Big Sur) or newer."
+  [ "$major" -ge 11 ] 2>/dev/null || die "Downweave needs macOS 11 (Big Sur) or newer."
 
-  file="StewardGet-macos.dmg"
+  file="Downweave-macos.dmg"
   download "$file"
   mac_quit
-  for dir in /Applications "$HOME/Applications"; do
-    if [ -d "$dir/Velox.app" ]; then
-      quit_velox "$dir/Velox.app/Contents/MacOS/velox-gui"
-      info "Replacing Velox, StewardGet's earlier name"
-      rm -rf "$dir/Velox.app"
-    fi
-  done
-  for dir in /usr/local/bin "$HOME/.local/bin"; do
-    if [ -L "$dir/velox" ]; then rm -f "$dir/velox"; fi
+  for old in $earlier; do
+    cmd=${old%%:*}
+    app=${old##*:}
+    for dir in /Applications "$HOME/Applications"; do
+      if [ -d "$dir/$app.app" ]; then
+        quit_earlier "$cmd" "$dir/$app.app/Contents/MacOS/$cmd-gui"
+        info "Replacing $app, Downweave's earlier name"
+        rm -rf "$dir/$app.app"
+      fi
+    done
+    for dir in /usr/local/bin "$HOME/.local/bin"; do
+      if [ -L "$dir/$cmd" ]; then rm -f "$dir/$cmd"; fi
+    done
   done
 
   if [ -w /Applications ]; then apps=/Applications; else apps="$HOME/Applications"; fi
@@ -355,29 +367,29 @@ mac_install() {
   mkdir -p "$mounted"
   hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$mounted" "$tmp/$file" ||
     die "could not open the disk image"
-  info "Installing StewardGet.app into $apps"
-  rm -rf "$apps/StewardGet.app.new"
-  ditto "$mounted/StewardGet.app" "$apps/StewardGet.app.new"
+  info "Installing Downweave.app into $apps"
+  rm -rf "$apps/Downweave.app.new"
+  ditto "$mounted/Downweave.app" "$apps/Downweave.app.new"
   hdiutil detach -quiet "$mounted" || true
   mounted=""
-  rm -rf "$apps/StewardGet.app"
-  mv "$apps/StewardGet.app.new" "$apps/StewardGet.app"
+  rm -rf "$apps/Downweave.app"
+  mv "$apps/Downweave.app.new" "$apps/Downweave.app"
   # Downloaded with curl, so there is no quarantine flag; clear one just in case.
-  xattr -dr com.apple.quarantine "$apps/StewardGet.app" 2>/dev/null || true
+  xattr -dr com.apple.quarantine "$apps/Downweave.app" 2>/dev/null || true
 
   bindir=$(mac_bin_dir)
   mkdir -p "$bindir"
-  ln -sf "$apps/StewardGet.app/Contents/MacOS/stewardget" "$bindir/stewardget"
+  ln -sf "$apps/Downweave.app/Contents/MacOS/downweave" "$bindir/downweave"
 
-  installed=$("$apps/StewardGet.app/Contents/MacOS/stewardget" --version 2>/dev/null) ||
-    die "StewardGet was installed but does not run. Please report it: https://github.com/$REPO/issues"
+  installed=$("$apps/Downweave.app/Contents/MacOS/downweave" --version 2>/dev/null) ||
+    die "Downweave was installed but does not run. Please report it: https://github.com/$REPO/issues"
   say ""
   info "$installed is installed"
-  say "  Desktop app: StewardGet in Applications and Launchpad"
-  say "  Terminal:    stewardget"
+  say "  Desktop app: Downweave in Applications and Launchpad"
+  say "  Terminal:    downweave"
   say "  Uninstall:   curl -fsSL https://github.com/$REPO/releases/latest/download/install.sh | sh -s -- --uninstall"
   path_hint "$bindir"
-  if [ "$launch" = 1 ]; then open "$apps/StewardGet.app" || true; fi
+  if [ "$launch" = 1 ]; then open "$apps/Downweave.app" || true; fi
 }
 
 if [ "$uninstall" = 1 ]; then

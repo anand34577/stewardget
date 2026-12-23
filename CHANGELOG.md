@@ -1,10 +1,29 @@
 ﻿# Changelog
 
-All notable changes to StewardGet are listed here. The format follows
+All notable changes to Downweave (StewardGet before 0.17, Velox before 0.7) are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+### Added
+- **Notice of new versions.** Downweave asks GitHub once a day whether a new stable release is out, and shows a small card with Get it, Later and Skip this one. Switch it off in Settings > Privacy & data.
+- Pasting the address of a video page offers **Find video** and goes straight to the list of qualities, instead of saving the page itself.
+- Deleted files can go to the Recycle Bin.
+
+### Changed
+- **StewardGet is now Downweave.** The first start takes over downloads, settings and the browser connection from StewardGet or Velox. The terminal command is now `downweave`; environment variables with the old names still work.
+- New look: flat colours without gradients, teal accent, IBM Plex Sans, redrawn icons, and one layout with tighter spacing for every dialog and window.
+- **Interface size** runs from 70% to 150% in steps, and also scales the dialogs and the small windows. Ctrl + and Ctrl - change it and are remembered.
+- Much less processor use with long lists: with 10,000 downloads, about a third of what it was.
+- Updated egui, SQLite, tray-icon and other dependencies; chrono is replaced by jiff.
+
+### Fixed
+- Downloads the browser kept for itself: a site with a non-English character in a cookie, a file behind a form that redirects to a normal link, a slow reply from the app, and a browser port that was busy when the app started. The extension now says why it left a download in the browser, and shows when it can't reach the app.
+- Files with paths longer than 260 characters on Windows can be finished, and deleted to the Recycle Bin.
+- The progress window no longer cuts off its right edge.
+- Very long names no longer push dialogs, notifications and lists out of shape.
+- The Windows install script finds an installed copy again, so it can update it.
 
 ## [0.16.0] - 2026-12-19
 

@@ -5,17 +5,17 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>StewardGet</string>
+    <string>Downweave</string>
     <key>CFBundleExecutable</key>
-    <string>stewardget-gui</string>
+    <string>downweave-gui</string>
     <key>CFBundleIconFile</key>
-    <string>stewardget</string>
+    <string>downweave</string>
     <key>CFBundleIdentifier</key>
-    <string>dev.stewardget.StewardGet</string>
+    <string>dev.downweave.Downweave</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>StewardGet</string>
+    <string>Downweave</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -29,7 +29,7 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSHumanReadableCopyright</key>
-    <string>StewardGet contributors. MIT or Apache-2.0.</string>
+    <string>Downweave contributors. MIT or Apache-2.0.</string>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
 </dict>
