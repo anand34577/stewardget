@@ -1,8 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <title>StewardGet</title>
-  <rect x="41" y="41" width="942" height="942" rx="250" fill="#0d9488"/>
-  <g fill="none" stroke="#fff" stroke-width="110" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M512 222 V630 M352 470 L512 630 L672 470"/>
-    <path d="M336 786 q58.67 -60 117.33 0 t117.33 0 t117.34 0" stroke-width="74"/>
-  </g>
+  <title>Downweave</title>
+  <rect x="40" y="40" width="944" height="944" rx="230" fill="#0b7569"/>
+  <path fill="#fff" d="M212 420 L388 420 L388 724.4 L212 566 Z M424 212 L600 212 L600 756.8 L512 836 L424 756.8 Z M636 420 L812 420 L812 566 L636 724.4 Z"/>
 </svg>

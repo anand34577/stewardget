@@ -74,7 +74,7 @@ async function showMedia() {
   }
 }
 
-/** Firefox asks the user to allow site access separately; without it nothing reaches StewardGet. */
+/** Firefox asks the user to allow site access separately; without it nothing reaches Downweave. */
 async function checkAccess() {
   let granted = true;
   try {
@@ -93,20 +93,20 @@ async function refreshStatus() {
     /* the background script isn't running; treated like "not running" */
   }
   const mine = ext.runtime.getManifest().version;
-  let text = "StewardGet is not running";
-  let hint = "Start StewardGet on this computer. Until then, downloads stay in the browser.";
+  let text = "Downweave is not running";
+  let hint = "Start Downweave on this computer. Until then, downloads stay in the browser.";
   if (r?.ok) {
-    text = r.version ? `Connected to StewardGet ${r.version}` : "Connected";
+    text = r.version ? `Connected to Downweave ${r.version}` : "Connected";
     hint =
       r.version && r.version !== mine
         ? `This extension is version ${mine}. Reload it on the browser's extensions page to update it.`
         : "";
   } else if (r?.status === 401) {
     text = "Wrong token";
-    hint = "The token must match Settings › Browser in StewardGet.";
+    hint = "The token must match Settings › Browser in Downweave.";
   } else if (r?.status) {
-    text = "StewardGet refused the connection";
-    hint = `Check the port in Settings › Browser in StewardGet (answer: ${r.status}).`;
+    text = "Downweave refused the connection";
+    hint = `Check the port in Settings › Browser in Downweave (answer: ${r.status}).`;
   }
   $("open").hidden = !r?.ok;
   $("dot").className = `dot ${r?.ok ? "on" : "off"}`;
@@ -190,11 +190,11 @@ $("all").addEventListener("click", async () => {
   const out = $("allResult");
   out.hidden = false;
   if (r?.sent) {
-    out.textContent = `Sent ${r.sent} links. Pick the ones you want in StewardGet.`;
+    out.textContent = `Sent ${r.sent} links. Pick the ones you want in Downweave.`;
   } else if (r?.sent === 0) {
     out.textContent = "This page has no links.";
   } else {
-    out.textContent = "Couldn't read this page or reach StewardGet. Browser pages and the web store can't be read.";
+    out.textContent = "Couldn't read this page or reach Downweave. Browser pages and the web store can't be read.";
   }
   $("all").disabled = false;
 });

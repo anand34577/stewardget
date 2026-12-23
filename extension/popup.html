@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>StewardGet</title>
+  <title>Downweave</title>
   <style>
     :root {
-      --bg: #10131a; --card: #171b24; --border: #252b38; --text: #e6e8ef; --dim: #8a93a6;
-      --accent: #2dd4bf; --green: #34d399; --red: #f87171; --control: #383f50;
+      --bg: #1c1e22; --card: #22252a; --border: #2f3338; --text: #e6e8eb; --dim: #9da4ae;
+      --accent: #4cc3b2; --fill: #0f7c70; --green: #6cc08b; --red: #f0837b; --control: #464c54;
     }
     @media (prefers-color-scheme: light) {
-      :root { --bg: #f6f7fb; --card: #fff; --border: #e3e6ee; --text: #151821; --dim: #667085; --accent: #0d9488; --green: #059669; --red: #dc2626; --control: #cbd0dc; }
+      :root { --bg: #fff; --card: #f2f3f5; --border: #e2e4e8; --text: #17191c; --dim: #5a616b; --accent: #0b7569; --fill: #0b7569; --green: #1c7a44; --red: #c4302b; --control: #c9cdd4; }
     }
     * { box-sizing: border-box; }
     body { margin: 0; width: 300px; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -24,7 +24,7 @@
     .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     label { color: var(--dim); font-size: 12px; }
     input[type=text], input[type=number], input[type=password] {
-      width: 100%; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--control);
+      width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--control);
       background: var(--card); color: var(--text); font: inherit;
     }
     input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
@@ -33,18 +33,18 @@
     .switch input { opacity: 0; width: 0; height: 0; }
     .slider { position: absolute; inset: 0; background: var(--control); border-radius: 20px; cursor: pointer; transition: .15s; }
     .slider::before { content: ""; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .15s; }
-    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider { background: var(--fill); }
     .switch input:checked + .slider::before { transform: translateX(16px); }
-    button { padding: 8px; border: 0; border-radius: 8px; background: var(--accent); color: #04211d; font: inherit; font-weight: 600; cursor: pointer; }
+    button { padding: 8px; border: 0; border-radius: 6px; background: var(--fill); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
     .hint { color: var(--dim); font-size: 11px; margin: 0; }
-    .notice { display: grid; gap: 6px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); }
+    .notice { display: grid; gap: 6px; padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); }
     .notice strong { font-size: 13px; }
     .notice.warn { border-color: var(--red); }
     button.secondary { background: transparent; color: var(--text); border: 1px solid var(--control); }
     .media { display: grid; gap: 6px; }
-    .media h2 { margin: 0; font-size: 12px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
+    .media h2 { margin: 0; font-size: 12px; font-weight: 600; color: var(--dim); }
     .media ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 220px; overflow-y: auto; }
-    .media li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: var(--card); border: 1px solid var(--border); }
+    .media li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 6px; background: var(--card); border: 1px solid var(--border); }
     .media .info { flex: 1; min-width: 0; }
     .media .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .media .meta { font-size: 11px; color: var(--dim); }
@@ -57,7 +57,7 @@
 <body>
   <header>
     <img src="icons/icon48.png" alt="">
-    <h1>StewardGet <span id="version" class="version"></span></h1>
+    <h1>Downweave <span id="version" class="version"></span></h1>
     <span class="status"><span id="dot" class="dot"></span><span id="state">checking…</span></span>
   </header>
   <main>
@@ -65,7 +65,7 @@
       <strong id="message">Checking…</strong>
       <p id="hint" class="hint" hidden></p>
       <p id="last" class="hint" hidden></p>
-      <button id="open" class="secondary" hidden>Open StewardGet</button>
+      <button id="open" class="secondary" hidden>Open Downweave</button>
     </div>
     <section id="media" class="media" hidden>
       <h2>Media on this page</h2>
@@ -74,7 +74,7 @@
     </section>
     <div id="access" class="notice warn" hidden>
       <strong>Allow access to websites</strong>
-      <p class="hint">Firefox needs your permission before the extension can read download links and hand them to StewardGet.</p>
+      <p class="hint">Firefox needs your permission before the extension can read download links and hand them to Downweave.</p>
       <button id="grant" class="secondary">Allow access</button>
     </div>
     <div class="row">
@@ -114,7 +114,7 @@
     <button id="save">Save</button>
       </div>
     </details>
-    <p class="hint">Point at a video and press its <b>Download</b> button to pick a quality; × hides it for that video. Hold Alt while clicking a link to keep that download in the browser. Right-click any link → “Download with StewardGet”, or the page → “Download all links with StewardGet…” to pick from a list in StewardGet. Expired link? Use “Refresh link” in StewardGet, then download the file again here — StewardGet resumes where it stopped.</p>
+    <p class="hint">Point at a video and press its <b>Download</b> button to pick a quality; × hides it for that video. Hold Alt while clicking a link to keep that download in the browser. Right-click any link → “Download with Downweave”, or the page → “Download all links with Downweave…” to pick from a list in Downweave. Expired link? Use “Refresh link” in Downweave, then download the file again here — Downweave resumes where it stopped.</p>
   </main>
   <script src="popup.js"></script>
 </body>

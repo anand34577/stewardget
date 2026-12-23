@@ -27,5 +27,5 @@ Areas that matter most:
   the files, not against programs already running as you.
 - Anything that could write outside the chosen download folder.
 
-StewardGet has no telemetry and makes no network requests besides the downloads you start, unless you turn on the optional update check (Settings › Privacy & data), which asks GitHub's public release page for the newest version number and sends nothing about you. If you
+Downweave has no telemetry and makes no network requests besides the downloads you start and one update check a day, which asks GitHub's public release page for the newest version number and sends nothing about you. You can switch it off in Settings › Privacy & data. If you
 find any other traffic, please report it.

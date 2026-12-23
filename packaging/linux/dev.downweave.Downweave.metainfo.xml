@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.downweave.Downweave</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>Downweave</name>
+  <summary>Fast, resumable download manager</summary>
+  <description>
+    <p>
+      Downweave splits each download across several connections, resumes after
+      crashes and restarts, and never throws partial data away. It comes with a
+      desktop app, a terminal dashboard and a browser extension that hands your
+      browser's downloads to Downweave.
+    </p>
+    <p>No telemetry, no ads, no accounts.</p>
+  </description>
+  <launchable type="desktop-id">dev.downweave.Downweave.desktop</launchable>
+  <url type="homepage">https://github.com/anand34577/downweave</url>
+  <url type="bugtracker">https://github.com/anand34577/downweave/issues</url>
+  <url type="help">https://github.com/anand34577/downweave/wiki</url>
+  <developer id="io.github.anand34577">
+    <name>Downweave contributors</name>
+  </developer>
+  <provides>
+    <binary>downweave</binary>
+    <binary>downweave-gui</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

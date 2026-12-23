@@ -1,16 +1,16 @@
 # Architecture
 
-StewardGet is a Cargo workspace with one engine library and three front-ends.
+Downweave is a Cargo workspace with one engine library and three front-ends.
 
 ```
                ┌──────────────┐  ┌──────────────┐  ┌─────────────────────┐
-               │  stewardget-gui   │  │  stewardget (TUI  │  │ browser extension / │
-               │   (egui)     │  │   + CLI)     │  │   `stewardget add`       │
+               │  downweave-gui   │  │  downweave (TUI  │  │ browser extension / │
+               │   (egui)     │  │   + CLI)     │  │   `downweave add`       │
                └──────┬───────┘  └──────┬───────┘  └──────────┬──────────┘
                       │ Engine API       │                     │ HTTP, 127.0.0.1
                       ▼                  ▼                     ▼
                ┌─────────────────────────────────────────────────────────┐
-               │                       stewardget-core                        │
+               │                       downweave-core                        │
                │  Engine ─ queue/scheduler ─ sampler ─ store ─ local API │
                │     │                                                   │
                │     └─ task (one per active download)                   │
@@ -110,7 +110,7 @@ persistent (single-instance) engine:
   `POST /mcp` (below) and runs when either the browser API or MCP is on.
 - Requests with a web `Origin` are rejected, and so are requests whose `Host`
   isn't `127.0.0.1`, `localhost` or `[::1]` (DNS rebinding). Everything but
-  `ping` needs an `X-StewardGet-Client` header, which forces a CORS pre-flight that
+  `ping` needs an `X-Downweave-Client` header, which forces a CORS pre-flight that
   is never approved for web pages. An optional bearer token can be required.
 
 ### MCP (`mcp.rs`)
@@ -120,7 +120,7 @@ transport, answered with plain JSON). It is off unless `mcp_enabled`, needs
 its own bearer token (`mcp_token`, created when switched on) and, like the rest
 of the API, refuses web origins and non-loopback hosts. The tools call the
 same `Engine` methods as the GUI. `add_download` only accepts a plain
-sub-folder of the download folder. `stewardget mcp` relays stdin/stdout to this
+sub-folder of the download folder. `downweave mcp` relays stdin/stdout to this
 endpoint for clients that start a program.
 
 ### Site grabber (`crawl.rs`)
@@ -138,13 +138,13 @@ validation; otherwise a new download is queued.
 In Chromium the extension takes downloads in `downloads.onDeterminingFilename`,
 which the browser waits for before it shows a Save As dialog or its download
 bubble; it also carries the browser's file name. Firefox has no such event, so
-there the download is paused in `onCreated` while StewardGet is asked. The
+there the download is paused in `onCreated` while Downweave is asked. The
 extension sends the link as clicked (`url`) and where it landed
 (`fallback_url`). A browser name that is only the link's last segment is not
 used, so the server's `Content-Disposition` name wins.
 
-The extension pings once a minute with `X-StewardGet-Browser` and
-`X-StewardGet-Extension-Version`, which the snapshot exposes as `extension`, so the
+The extension pings once a minute with `X-Downweave-Browser` and
+`X-Downweave-Extension-Version`, which the snapshot exposes as `extension`, so the
 app can show "Connected". Its files are compiled into the binaries
 (`extension.rs`) and written to `<data dir>/browser-extension` (Chromium) and
 `<data dir>/browser-extension-firefox` on every start when they changed (the
@@ -154,7 +154,7 @@ browser picks up the new version after an update.
 
 ## Single instance
 
-The data directory holds an exclusive lock (`stewardget.lock`), so only one engine
+The data directory holds an exclusive lock (`downweave.lock`), so only one engine
 owns the download list. When the desktop app starts while another instance holds
 the lock, it hands its URLs to the running one (`remote::add`) and asks it to
 show its window (`remote::show`), then exits. The running app registers a show
@@ -163,19 +163,19 @@ also runs while the window is minimised, when `App::ui` is skipped.
 
 ## Front-ends
 
-- **GUI** (`stewardget-gui`, egui/eframe with the OpenGL backend): toolbar, category
+- **GUI** (`downweave-gui`, egui/eframe with the OpenGL backend): toolbar, category
   sidebar, virtualised sortable table, details pane with a connection map and
-  speed graph, settings and statistics pages. Text uses the bundled Inter
+  speed graph, settings and statistics pages. Text uses the bundled IBM Plex Sans
   typeface and icons come from a subset of the Lucide icon font (`icons.rs`),
   so nothing depends on system or emoji fonts. Themes and accents live in
   `theme.rs`; every control shares one height (`CONTROL_H`) so rows line up.
-- **TUI** (`stewardget`, ratatui): the same model in a terminal. Columns adapt to width.
-- **CLI** (`stewardget get`): an in-memory engine plus indicatif progress bars;
+- **TUI** (`downweave`, ratatui): the same model in a terminal. Columns adapt to width.
+- **CLI** (`downweave get`): an in-memory engine plus indicatif progress bars;
   partial files make re-runs resume.
 
 ## Testing
 
-`crates/stewardget-core/tests/engine.rs` runs the real engine against an in-process
+`crates/downweave-core/tests/engine.rs` runs the real engine against an in-process
 HTTP server that can throttle, drop connections, return 503s, cap concurrent
 connections and change ETags. It covers segmentation, fallback without ranges,
 pause/resume, restart persistence, speed limits, checksums, link refresh and the

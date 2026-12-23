@@ -79,7 +79,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           dbus-run-session -- sh -c '
-            printf "stewardget-ci\n" | gnome-keyring-daemon --unlock --components=secrets
+            printf "downweave-ci\n" | gnome-keyring-daemon --unlock --components=secrets
             cargo test --workspace --locked
           '
       - name: Tests

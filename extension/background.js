@@ -1,6 +1,6 @@
-// StewardGet browser integration.
+// Downweave browser integration.
 //
-// Hands browser downloads to the StewardGet app over its loopback-only API
+// Hands browser downloads to the Downweave app over its loopback-only API
 // (http://127.0.0.1:<port>). Nothing is ever sent anywhere else.
 
 const ext = globalThis.browser ?? globalThis.chrome;
@@ -59,7 +59,7 @@ function onSite(host, site) {
   return host === site || host.endsWith(`.${site}`);
 }
 
-/** Best-effort browser name, shown in StewardGet's settings ("Connected to Edge"). */
+/** Best-effort browser name, shown in Downweave's settings ("Connected to Edge"). */
 function detectBrowser() {
   const ua = navigator.userAgent;
   if (/Firefox\//.test(ua)) return "Firefox";
@@ -83,23 +83,25 @@ function apiUrl(s, path) {
 function headers(s) {
   const h = {
     "Content-Type": "application/json",
-    "X-StewardGet-Client": "extension",
-    "X-StewardGet-Browser": BROWSER,
-    "X-StewardGet-Extension-Version": VERSION,
+    "X-Downweave-Client": "extension",
+    "X-Downweave-Browser": BROWSER,
+    "X-Downweave-Extension-Version": VERSION,
   };
   if (s.token) h.Authorization = `Bearer ${s.token}`;
   return h;
 }
 
-/** Resolves to `{ ok, version, status }`: whether StewardGet answered, and how. */
+/** Resolves to `{ ok, version, status }`: whether Downweave answered, and how. */
 async function ping() {
   const s = await settings();
   try {
     const r = await fetch(apiUrl(s, "ping"), { headers: headers(s), signal: AbortSignal.timeout(1500) });
+    showReachable(true);
     if (!r.ok) return { ok: false, status: r.status };
     const body = await r.json().catch(() => ({}));
     return { ok: true, version: body.version ?? "" };
   } catch {
+    showReachable(false);
     return { ok: false, status: 0 };
   }
 }
@@ -117,8 +119,8 @@ async function cookieHeader(url, storeId) {
 /** Most links "Download all links" sends at once. */
 const MAX_LINKS = 1500;
 
-/** Why the last request to StewardGet failed, in words for the popup. */
-let lastFailure = "StewardGet did not answer";
+/** Why the last request to Downweave failed, in words for the popup. */
+let lastFailure = "Downweave did not answer";
 
 /** Remembers what happened to the latest download, for the popup. */
 function note(ok, text) {
@@ -126,10 +128,10 @@ function note(ok, text) {
 }
 
 function describeFailure(status) {
-  if (status === 401) return "StewardGet refused the token; it must match Settings > Browser in StewardGet";
-  if (status === 403) return "StewardGet refused the request";
-  if (status) return `StewardGet answered with an error (${status})`;
-  return "StewardGet is not running or the port is wrong";
+  if (status === 401) return "Downweave refused the token; it must match Settings > Browser in Downweave";
+  if (status === 403) return "Downweave refused the request";
+  if (status) return `Downweave answered with an error (${status})`;
+  return "Downweave is not running or the port is wrong";
 }
 
 function shortName(item) {
@@ -142,8 +144,8 @@ function shortName(item) {
   }
 }
 
-/** Sends one download to StewardGet. Resolves to the API result, or null if StewardGet is unreachable. */
-async function sendToStewardGet({ url, fallbackUrl, fileName, size, referrer, storeId }) {
+/** Sends one download to Downweave. Resolves to the API result, or null if Downweave is unreachable. */
+async function sendToDownweave({ url, fallbackUrl, fileName, size, referrer, storeId }) {
   const s = await settings();
   const body = {
     url,
@@ -154,13 +156,23 @@ async function sendToStewardGet({ url, fallbackUrl, fileName, size, referrer, st
     user_agent: navigator.userAgent,
     cookies: await cookieHeader(url, storeId),
   };
-  try {
-    const r = await fetch(apiUrl(s, "downloads"), {
+  const send = () =>
+    fetch(apiUrl(s, "downloads"), {
       method: "POST",
       headers: headers(s),
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(4000),
+      // The browser holds the download meanwhile. Giving up on an app that is
+      // only busy would leave it with both.
+      signal: AbortSignal.timeout(12000),
     });
+  try {
+    // No connection at all: the app may just be restarting, so ask once more.
+    const r = await send().catch(async (e) => {
+      if (e?.name === "TimeoutError") throw e;
+      await new Promise((done) => setTimeout(done, 700));
+      return send();
+    });
+    showReachable(true);
     if (!r.ok) {
       lastFailure = describeFailure(r.status);
       return null;
@@ -169,15 +181,25 @@ async function sendToStewardGet({ url, fallbackUrl, fileName, size, referrer, st
     return result ?? null;
   } catch {
     lastFailure = describeFailure(0);
+    showReachable(false);
     return null;
   }
 }
 
+/** Marks the toolbar button while the app can't be reached: downloads stay in the browser until then. */
+function showReachable(yes) {
+  ext.action.setTitle({ title: yes ? "Downweave" : "Downweave isn't running: downloads stay in the browser" });
+  ext.action.setBadgeBackgroundColor({ color: yes ? "#0f7c70" : "#b45309" });
+  reachable = yes;
+  ext.action.setBadgeText({ text: yes ? "" : "off" });
+}
+let reachable = true;
+
 /**
- * Asks StewardGet (yt-dlp) which formats a video page offers. The page's
+ * Asks Downweave (yt-dlp) which formats a video page offers. The page's
  * cookies go along, so videos behind a sign-in or an age check work as they
  * do in the browser. Resolves to the app's answer plus `sniffed`, the media
- * this tab played, or `{ offline: true }` when StewardGet can't be reached.
+ * this tab played, or `{ offline: true }` when Downweave can't be reached.
  */
 async function videoFormats(pageUrl, tab) {
   const s = await settings();
@@ -199,12 +221,12 @@ async function videoFormats(pageUrl, tab) {
     });
     const data = await r.json().catch(() => ({}));
     if (r.status === 404 && !data.error) {
-      return { sniffed, error: "This StewardGet is too old for the video button; update it." };
+      return { sniffed, error: "This Downweave is too old for the video button; update it." };
     }
     if (!r.ok) return { sniffed, error: data.error || describeFailure(r.status), ytdlp: data.ytdlp };
     return { ...data, sniffed };
   } catch (e) {
-    if (e?.name === "TimeoutError") return { sniffed, error: "StewardGet took too long to read the page." };
+    if (e?.name === "TimeoutError") return { sniffed, error: "Downweave took too long to read the page." };
     return { sniffed, offline: true };
   }
 }
@@ -221,7 +243,7 @@ async function videoDownload(token, index) {
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) return { ok: false, error: data.error || describeFailure(r.status) };
-    note(true, `Sent ${data.title || "a video"} to StewardGet`);
+    note(true, `Sent ${data.title || "a video"} to Downweave`);
     return { ok: true };
   } catch {
     return { ok: false, error: describeFailure(0) };
@@ -229,9 +251,9 @@ async function videoDownload(token, index) {
 }
 
 /**
- * Sends every link of a tab to StewardGet, which shows them in a list to pick from.
+ * Sends every link of a tab to Downweave, which shows them in a list to pick from.
  * Resolves to the number of links sent, 0 when there were none, or null when
- * the page can't be read (browser pages, the web store) or StewardGet is unreachable.
+ * the page can't be read (browser pages, the web store) or Downweave is unreachable.
  */
 async function sendAllLinks(tab) {
   if (!tab?.id) return null;
@@ -302,13 +324,14 @@ function extensionOf(name) {
   return i > 0 ? base.slice(i + 1) : "";
 }
 
-function shouldCapture(item, s) {
-  if (!s.enabled) return false;
+/** Why this download stays in the browser, in words for the popup, or "" when it doesn't. */
+function keepReason(item, s) {
+  if (!s.enabled) return "capturing is switched off";
   // Private windows stay private: those downloads remain in the browser.
-  if (item.incognito) return false;
+  if (item.incognito) return "it came from a private window";
   const url = item.finalUrl || item.url;
-  if (!/^https?:/i.test(url)) return false; // blob:, data:, file: stay in the browser
-  if (s.minSizeKb > 0 && item.totalBytes > 0 && item.totalBytes < s.minSizeKb * 1024) return false;
+  if (!/^https?:/i.test(url)) return "the page made the file itself, so there is no link to it"; // blob:, data:
+  if (s.minSizeKb > 0 && item.totalBytes > 0 && item.totalBytes < s.minSizeKb * 1024) return "it is below your size limit";
   const skip = s.skipExtensions
     .split(/[\s,;]+/)
     .map((e) => e.trim().replace(/^\./, "").toLowerCase())
@@ -317,22 +340,23 @@ function shouldCapture(item, s) {
   try {
     path = new URL(url).pathname;
   } catch {
-    return false;
+    return "its address can't be read";
   }
   const ext_ = extensionOf(item.filename) || extensionOf(path);
-  if (ext_ && skip.includes(ext_)) return false;
+  if (ext_ && skip.includes(ext_)) return `you keep .${ext_} files in the browser`;
   // Sites the user excluded: the file's own host or the page it came from.
   const sites = siteList(s.skipSites);
   const hosts = [hostOf(url), hostOf(item.referrer)].filter(Boolean);
-  if (sites.some((site) => hosts.some((h) => onSite(h, site)))) return false;
-  return !bypassed(item);
+  if (sites.some((site) => hosts.some((h) => onSite(h, site)))) return "you keep this site's downloads in the browser";
+  return bypassed(item) ? "you held Alt" : "";
 }
 
 // ---- Downloads that answer a form (POST) ---------------------------------------
 //
-// StewardGet can only repeat a plain GET. A file returned for a submitted form
+// Downweave can only repeat a plain GET. A file returned for a submitted form
 // (search exports, invoices, "generate report") would come back wrong or as an
-// error, so those downloads stay in the browser.
+// error, so those downloads stay in the browser. Most such buttons only redirect
+// to the file, though, and that address is a plain GET: it is taken over.
 
 /** Page and frame URLs recently requested with POST → when that stops mattering. */
 const posted = new Map();
@@ -340,7 +364,11 @@ const POST_MS = 60000;
 
 ext.webRequest.onBeforeRequest.addListener(
   (d) => {
-    if (d.method !== "POST") return;
+    // Fires for every step of a redirect, with the method of that step.
+    if (d.method !== "POST") {
+      posted.delete(stripHash(d.url));
+      return;
+    }
     const now = Date.now();
     for (const [url, until] of posted) if (until < now) posted.delete(url);
     posted.set(stripHash(d.url), now + POST_MS);
@@ -348,9 +376,9 @@ ext.webRequest.onBeforeRequest.addListener(
   { urls: ["http://*/*", "https://*/*"], types: ["main_frame", "sub_frame"] },
 );
 
-function fromForm(item) {
-  const now = Date.now();
-  return [item.url, item.finalUrl].some((u) => u && (posted.get(stripHash(u)) ?? 0) > now);
+/** `url` was last requested by submitting a form. */
+function wasPosted(url) {
+  return Boolean(url) && (posted.get(stripHash(url)) ?? 0) > Date.now();
 }
 
 // ---- Media on the page (video and audio files, HLS streams) ---------------------
@@ -438,7 +466,7 @@ ext.webRequest.onHeadersReceived.addListener(
 
 function showMediaCount(tabId) {
   const n = media.get(tabId)?.size ?? 0;
-  ext.action.setBadgeBackgroundColor({ color: "#6366f1", tabId }).catch?.(() => {});
+  ext.action.setBadgeBackgroundColor({ color: "#0f7c70", tabId }).catch?.(() => {});
   ext.action.setBadgeText({ text: n ? String(n) : "", tabId }).catch?.(() => {});
 }
 
@@ -466,7 +494,7 @@ function mediaName(entry, tab) {
   }
   const generic = /^(index|master|playlist|manifest|videoplayback|video|media|stream|chunklist.*)\.\w+$/i;
   const title = (tab?.title || "video").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
-  if (entry.kind === "hls") return `${title}.m3u8`; // StewardGet picks .ts or .mp4 for the result
+  if (entry.kind === "hls") return `${title}.m3u8`; // Downweave picks .ts or .mp4 for the result
   if (base && extensionOf(base) && !generic.test(base)) return base;
   const ext_ = MEDIA_EXT.find((e) => entry.type.includes(e)) || (entry.type.startsWith("audio/") ? "mp3" : "mp4");
   return `${title}.${ext_}`;
@@ -475,14 +503,16 @@ function mediaName(entry, tab) {
 /** Downloads already handled, so one is never sent twice. */
 const handled = new Set();
 
-/** Sends a browser download to StewardGet. Resolves to whether StewardGet took it. */
+/** Sends a browser download to Downweave. Resolves to whether Downweave took it. */
 async function handOver(item) {
   // The link as clicked, not where it redirected to: signed redirects
   // (GitHub releases, S3, CDNs) expire within minutes, which would break a
-  // long or resumed download. StewardGet falls back to the final address when
+  // long or resumed download. Downweave falls back to the final address when
   // the link was a one-time one.
-  const original = /^https?:/i.test(item.url || "") ? item.url : item.finalUrl;
-  const result = await sendToStewardGet({
+  // A link that was a submitted form only led to the file; asking it again would not.
+  const usable = /^https?:/i.test(item.url || "") && !wasPosted(item.url);
+  const original = usable ? item.url : item.finalUrl;
+  const result = await sendToDownweave({
     url: original,
     fallbackUrl: item.finalUrl,
     fileName: item.filename,
@@ -492,7 +522,7 @@ async function handOver(item) {
   });
   if (result) {
     setBadge(result.action === "refreshed" ? "↻" : "✓");
-    note(true, `Sent ${shortName(item)} to StewardGet`);
+    note(true, `Sent ${shortName(item)} to Downweave`);
   } else {
     setBadge("!");
     note(false, `${lastFailure}; the browser kept ${shortName(item)}`);
@@ -513,13 +543,14 @@ async function dropBrowserCopy(id) {
   }
 }
 
-/** Whether this download should go to StewardGet at all. */
+/** Whether this download should go to Downweave at all. */
 async function wanted(item) {
   if (handled.has(item.id)) return false;
   const s = await settings();
-  if (item.state !== "in_progress" || !shouldCapture(item, s)) return false;
-  if (fromForm(item)) {
-    note(true, `Kept ${shortName(item)} in the browser: it came from a form, which StewardGet can't repeat`);
+  if (item.state !== "in_progress") return false;
+  const why = keepReason(item, s) || (wasPosted(item.finalUrl || item.url) && "it answers a form, which can't be repeated");
+  if (why) {
+    note(true, `Kept ${shortName(item)} in the browser: ${why}`);
     return false;
   }
   handled.add(item.id);
@@ -546,13 +577,13 @@ if (ext.downloads.onDeterminingFilename) {
         // Cancelled before any name was confirmed: no dialog, no bubble.
         await dropBrowserCopy(item.id);
       } else {
-        proceed(); // StewardGet could not take it: the browser carries on, nothing is lost.
+        proceed(); // Downweave could not take it: the browser carries on, nothing is lost.
       }
     })().catch(proceed);
     return true; // answering asynchronously
   });
 } else {
-  // Firefox has no such event: hold the download while StewardGet is asked.
+  // Firefox has no such event: hold the download while Downweave is asked.
   ext.downloads.onCreated.addListener(async (item) => {
     if (!(await wanted(item))) return;
     try {
@@ -580,49 +611,49 @@ if (ext.downloads.onDeterminingFilename) {
 }
 
 function setBadge(text) {
-  ext.action.setBadgeBackgroundColor({ color: "#14b8a6" });
+  ext.action.setBadgeBackgroundColor({ color: "#0f7c70" });
   ext.action.setBadgeText({ text });
-  setTimeout(() => ext.action.setBadgeText({ text: "" }), 2500);
+  setTimeout(() => showReachable(reachable), 2500);
 }
 
 function setup() {
   ext.contextMenus.removeAll(() => {
     ext.contextMenus.create({
-      id: "stewardget-link",
-      title: "Download with StewardGet",
+      id: "downweave-link",
+      title: "Download with Downweave",
       contexts: ["link", "image", "video", "audio"],
     });
     ext.contextMenus.create({
-      id: "stewardget-all",
-      title: "Download all links with StewardGet…",
+      id: "downweave-all",
+      title: "Download all links with Downweave…",
       contexts: ["page"],
     });
   });
-  // A ping every minute lets StewardGet show "Connected" in its settings.
-  ext.alarms.create("stewardget-ping", { periodInMinutes: 1 });
+  // A ping every minute lets Downweave show "Connected" in its settings.
+  ext.alarms.create("downweave-ping", { periodInMinutes: 1 });
   ping();
 }
 ext.runtime.onInstalled.addListener(setup);
 ext.runtime.onStartup?.addListener(setup);
 ext.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "stewardget-ping") ping();
+  if (alarm.name === "downweave-ping") ping();
 });
 
 ext.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId === "stewardget-all") {
+  if (info.menuItemId === "downweave-all") {
     const sent = await sendAllLinks(tab);
     setBadge(sent ? "✓" : sent === 0 ? "0" : "!");
     return;
   }
   const url = info.linkUrl || info.srcUrl;
   if (!url) return;
-  const result = await sendToStewardGet({ url, referrer: info.pageUrl || tab?.url, storeId: tab?.cookieStoreId });
+  const result = await sendToDownweave({ url, referrer: info.pageUrl || tab?.url, storeId: tab?.cookieStoreId });
   setBadge(result ? "✓" : "!");
-  note(Boolean(result), result ? `Sent ${url.split("/").pop() || "a link"} to StewardGet` : lastFailure);
+  note(Boolean(result), result ? `Sent ${url.split("/").pop() || "a link"} to Downweave` : lastFailure);
 });
 
-/** Asks StewardGet to bring its window forward. Resolves to whether it did. */
-async function showStewardGet() {
+/** Asks Downweave to bring its window forward. Resolves to whether it did. */
+async function showDownweave() {
   const s = await settings();
   try {
     const r = await fetch(apiUrl(s, "show"), {
@@ -652,7 +683,7 @@ ext.runtime.onMessage.addListener((msg, sender, reply) => {
     return false;
   }
   if (msg?.type === "show") {
-    showStewardGet().then((shown) => reply({ shown }));
+    showDownweave().then((shown) => reply({ shown }));
     return true;
   }
   if (msg?.type === "ping") {
@@ -673,13 +704,13 @@ ext.runtime.onMessage.addListener((msg, sender, reply) => {
     const which = sender.tab ? Promise.resolve([sender.tab]) : ext.tabs.query({ active: true, currentWindow: true });
     which.then(async ([tab]) => {
       const entry = (await mediaOf(tab?.id))?.get(msg.url) ?? { url: msg.url, kind: "file", type: "" };
-      const result = await sendToStewardGet({
+      const result = await sendToDownweave({
         url: msg.url,
         fileName: mediaName(entry, tab),
         referrer: tab?.url,
         storeId: tab?.cookieStoreId,
       });
-      note(Boolean(result), result ? `Sent ${mediaName(entry, tab)} to StewardGet` : lastFailure);
+      note(Boolean(result), result ? `Sent ${mediaName(entry, tab)} to Downweave` : lastFailure);
       reply({ ok: Boolean(result), error: result ? undefined : lastFailure });
     });
     return true;
