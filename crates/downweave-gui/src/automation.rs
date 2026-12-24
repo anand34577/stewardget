@@ -5,10 +5,11 @@ use downweave_core::util::LockExt;
 use std::time::{Duration, Instant};
 
 use downweave_core::{Adapter, Category, Config, NetworkLink, PostAction, PostRule, adapters};
-use egui::{RichText, Ui};
+use egui::Ui;
 
 use crate::app::DownweaveApp;
 use crate::icons::Icon;
+use crate::lang::{Hint, RichText, Tip};
 use crate::settings::{row, section};
 use crate::widgets::{self, ButtonKind, toggle};
 
@@ -29,7 +30,7 @@ fn present_adapters(ui: &Ui) -> Vec<Adapter> {
 /// A comma separated list in a text field that survives half-typed input.
 fn list_input(ui: &mut Ui, id: egui::Id, values: &mut Vec<String>, hint: &str, width: f32) {
     let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| values.join(", "));
-    let r = ui.add(widgets::input(&mut text).hint_text(hint).desired_width(width));
+    let r = ui.add(widgets::input(&mut text).hint(hint).desired_width(width));
     if r.changed() {
         *values = text.split([',', ' ', ';']).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect();
     }
@@ -50,7 +51,7 @@ impl DownweaveApp {
                 ui,
                 &p,
                 "Auto-tune connections",
-                "Start with a few connections per file and add more while the speed keeps improving, up to the number set under Downloads. A file with its own connection count is left alone.",
+                "Start with a few connections per file and add more while the speed keeps improving, up to the number set in Connections per file. A file with its own connection count is left alone.",
                 |ui| {
                     toggle(ui, &mut draft.auto_tune, &p);
                 },
@@ -83,7 +84,7 @@ impl DownweaveApp {
                         ui.label(RichText::new(downweave_core::util::format_speed(speed)).size(12.0).color(p.accent));
                     }
                     ui.label(RichText::new("limit").size(12.0).color(p.text_dim));
-                    widgets::speed_input(ui, &format!("link-{ip}"), &mut limit, 90.0);
+                    widgets::speed_input(ui, &format!("link-{ip}"), &mut limit, 150.0);
                     toggle(ui, &mut enabled, &p);
                 });
                 let entry = NetworkLink { address: ip, name: adapter.name.clone(), enabled, limit };
@@ -103,7 +104,7 @@ impl DownweaveApp {
                 0 => "No network is switched on: downloads use your default connection.",
                 1 => "One network is switched on, so downloads go through it only. Switch on another to combine them.",
                 _ => {
-                    "Downloads are spread over every switched-on network that is connected. Mirrors multiply this: each mirror is tried on each network."
+                    "Downloads are spread over every switched-on network that is connected. If a file has mirrors, each one is tried on each network."
                 }
             };
             ui.add_space(4.0);
@@ -128,7 +129,7 @@ impl DownweaveApp {
                 &p,
                 &ToolInfo {
                     name: "yt-dlp",
-                    help: "Finds the video and audio files behind a page (File › Video or audio from a page). Downweave doesn't include it.",
+                    help: "Finds the video and audio files behind a page (File › Get video or audio from a page). Downweave doesn't include it.",
                     winget: "yt-dlp.yt-dlp",
                     page: "https://github.com/yt-dlp/yt-dlp#installation",
                 },
@@ -175,9 +176,9 @@ impl DownweaveApp {
                             widgets::split_row(
                                 ui,
                                 |ui| {
-                                    toggle(ui, enabled, &p);
+                                    widgets::named("Use this step", || toggle(ui, enabled, &p));
                                     action_picker(ui, i, action, &p);
-                                    ui.add(widgets::input(name).hint_text(action.label()).desired_width(150.0));
+                                    ui.add(widgets::input(name).hint(action.label()).desired_width(150.0));
                                 },
                                 |ui| {
                                     if widgets::icon_button(ui, Icon::Trash, "Remove step", &p).clicked() {
@@ -307,11 +308,14 @@ fn action_picker(ui: &mut Ui, i: usize, action: &mut PostAction, p: &crate::them
     let current = kind(action);
     let names = ["Scan for malware", "Unpack", "Move to folder", "Run program", "Tag", "Rename"];
     let mut chosen = current;
-    widgets::dropdown(p, ("post-kind", i)).width(140.0).selected_text(names[current]).show_ui(ui, |ui| {
-        for (k, name) in names.iter().enumerate() {
-            ui.selectable_value(&mut chosen, k, *name);
-        }
-    });
+    widgets::dropdown(p, ("post-kind", i)).width(140.0).selected_text(crate::lang::own(names[current])).show_ui(
+        ui,
+        |ui| {
+            for (k, name) in names.iter().enumerate() {
+                ui.selectable_value(&mut chosen, k, crate::lang::own(*name));
+            }
+        },
+    );
     if chosen != current {
         *action = match chosen {
             0 => PostAction::Scan,
@@ -335,7 +339,7 @@ fn action_params(ui: &mut Ui, p: &crate::theme::Palette, rule: &mut PostRule) {
         }
         PostAction::Extract { delete_archive } => {
             ui.horizontal_wrapped(|ui| {
-                toggle(ui, delete_archive, p);
+                widgets::named("Delete the archive afterwards", || toggle(ui, delete_archive, p));
                 ui.label(RichText::new("Delete the archive afterwards").size(12.0).color(p.text));
                 ui.label(RichText::new(".zip, .tar, .tar.gz and .tgz").size(12.0).color(p.text_dim));
             });
@@ -356,7 +360,7 @@ fn action_params(ui: &mut Ui, p: &crate::theme::Palette, rule: &mut PostRule) {
             );
         }
         PostAction::Rename { template } => {
-            ui.add(widgets::input(template).hint_text("{host}-{name}").desired_width(260.0));
+            ui.add(widgets::input(template).hint("{host}-{name}").desired_width(260.0));
             ui.label(
                 RichText::new("{name} {ext} {host} {year} {month} {day}. The extension is kept.")
                     .size(12.0)
@@ -366,7 +370,7 @@ fn action_params(ui: &mut Ui, p: &crate::theme::Palette, rule: &mut PostRule) {
         PostAction::Command { command } => {
             ui.add(
                 widgets::input(command)
-                    .hint_text("\"C:\\Tools\\convert.exe\" {path}")
+                    .hint("\"C:\\Tools\\convert.exe\" {path}")
                     .desired_width(ui.available_width().min(460.0)),
             );
             ui.label(
@@ -376,9 +380,54 @@ fn action_params(ui: &mut Ui, p: &crate::theme::Palette, rule: &mut PostRule) {
             );
         }
         PostAction::Tag { tag } => {
-            ui.add(widgets::input(tag).hint_text("tag").desired_width(180.0));
+            ui.add(widgets::input(tag).hint("tag").desired_width(180.0));
         }
     }
+}
+
+/// Installs ffmpeg with one click where the system has a package manager for
+/// it, and says how that is going; elsewhere opens its download page.
+pub(crate) fn ffmpeg_offer(ui: &mut Ui, p: &crate::theme::Palette) {
+    let id = egui::Id::unique(("tool-install", "ffmpeg"));
+    let job: Option<Install> = ui.data(|d| d.get_temp(id));
+    let result = job.as_ref().map(|j| j.lock_ok().clone());
+    match result {
+        Some(None) => {
+            ctx_repaint(ui);
+            ui.horizontal(|ui| {
+                ui.add(egui::Spinner::new().size(15.0).color(p.accent));
+                crate::dialogs::note(ui, "Installing ffmpeg\u{2026} this can take a minute or two.", p.text_dim);
+            });
+        }
+        Some(Some(Ok(()))) => {
+            crate::dialogs::note(ui, "ffmpeg is installed. Restart Downweave if it isn't found yet.", p.green);
+        }
+        other => {
+            if let Some(Some(Err(_))) = other {
+                crate::dialogs::note(ui, "ffmpeg could not be installed. You can get it from its website.", p.red);
+            }
+            let can = other.is_none() && cfg!(windows) && downweave_core::find_tool(None, "winget").is_some();
+            let label = if can { "Install ffmpeg" } else { "Get ffmpeg\u{2026}" };
+            if widgets::button(ui, ButtonKind::Ghost, Some(Icon::Download), label, true, p).clicked() {
+                if can {
+                    start_install(ui, id, "Gyan.FFmpeg");
+                } else {
+                    let _ = downweave_core::util::open_url("https://ffmpeg.org/download.html");
+                }
+            }
+        }
+    }
+}
+
+/// Runs the Windows Package Manager in the background; the result lands under `id`.
+fn start_install(ui: &Ui, id: egui::Id, package: &'static str) {
+    let state: Install = Install::default();
+    ui.data_mut(|d| d.insert_temp(id, std::sync::Arc::clone(&state)));
+    let ctx = ui.ctx().clone();
+    std::thread::spawn(move || {
+        *state.lock_ok() = Some(winget_install(package));
+        ctx.request_repaint();
+    });
 }
 
 struct ToolInfo {
@@ -440,11 +489,11 @@ impl DownweaveApp {
                     ui,
                     if found.is_none() { ButtonKind::Primary } else { ButtonKind::Ghost },
                     Some(Icon::Download),
-                    if found.is_none() { "Install yt-dlp (one click)" } else { "Reinstall standalone copy" },
+                    if found.is_none() { "Install yt-dlp (one click)" } else { "Install Downweave's own copy" },
                     !running,
                     &p,
                 )
-                .on_hover_text("Downloads the official yt-dlp from GitHub into Downweave's folder and checks its SHA-256. No admin rights needed.")
+                .tip("Downloads the official yt-dlp from GitHub into Downweave's folder and checks its SHA-256. No admin rights needed.")
                 .clicked()
             {
                 let j = self.start_ytdlp_job(ui.ctx(), None);
@@ -452,7 +501,7 @@ impl DownweaveApp {
             }
             if let Some(path) = &found
                 && widgets::button(ui, ButtonKind::Ghost, Some(Icon::Retry), "Update yt-dlp", !running, &p)
-                    .on_hover_text("Runs yt-dlp -U. Do this when a site that used to work stops working.")
+                    .tip("Runs yt-dlp -U. Do this when a site that used to work stops working.")
                     .clicked()
             {
                 let j = self.start_ytdlp_job(ui.ctx(), Some(path.clone()));
@@ -520,7 +569,7 @@ fn tool_block(ui: &mut Ui, p: &crate::theme::Palette, tool: &ToolInfo, chosen: &
             (Some(_), Some(Err(_))) => widgets::status(ui, "not working", p.red, p),
         };
         if widgets::button(ui, ButtonKind::Ghost, Some(Icon::FolderOpen), "Choose file…", !installing, p)
-            .on_hover_text("Pick the program on your computer")
+            .tip("Pick the program on your computer")
             .clicked()
         {
             let mut dialog = rfd::FileDialog::new().set_title(format!("Select {}", tool.name));
@@ -535,13 +584,7 @@ fn tool_block(ui: &mut Ui, p: &crate::theme::Palette, tool: &ToolInfo, chosen: &
             let label = if can_winget { "Install for me" } else { "Get it…" };
             if widgets::button(ui, ButtonKind::Primary, Some(Icon::Download), label, !installing, p).clicked() {
                 if can_winget {
-                    let state: Install = Install::default();
-                    ui.data_mut(|d| d.insert_temp(install_id, std::sync::Arc::clone(&state)));
-                    let (out, id, ctx) = (state, tool.winget, ui.ctx().clone());
-                    std::thread::spawn(move || {
-                        *out.lock_ok() = Some(winget_install(id));
-                        ctx.request_repaint();
-                    });
+                    start_install(ui, install_id, tool.winget);
                 } else {
                     let _ = downweave_core::util::open_url(tool.page);
                 }
@@ -593,9 +636,9 @@ fn tool_block(ui: &mut Ui, p: &crate::theme::Palette, tool: &ToolInfo, chosen: &
 
     // For people who know where it is.
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Location (advanced)").size(12.0).color(p.text_dim));
+        ui.label(RichText::new("Location").size(12.0).color(p.text_dim));
         let mut text = chosen.as_ref().map(|d| d.display().to_string()).unwrap_or_default();
-        let r = ui.add(widgets::input(&mut text).hint_text("automatic").desired_width(300.0));
+        let r = ui.add(widgets::input(&mut text).hint("automatic").desired_width(300.0));
         if r.changed() {
             *chosen = Some(std::path::PathBuf::from(text.trim())).filter(|d| !d.as_os_str().is_empty());
         }

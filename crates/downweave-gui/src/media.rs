@@ -5,10 +5,10 @@ use std::sync::{Arc, Mutex};
 
 use downweave_core::MediaInfo;
 use downweave_core::util::format_bytes;
-use egui::RichText;
 
 use crate::app::DownweaveApp;
 use crate::icons::Icon;
+use crate::lang::{Hint, RichText, Tip};
 use crate::widgets::{self, ButtonKind};
 
 enum Phase {
@@ -49,6 +49,11 @@ impl MediaDialog {
     }
 }
 
+/// The part of a choice's name that says its quality ("1080p mp4").
+fn quality(label: &str) -> &str {
+    label.split(" (").next().unwrap_or_default()
+}
+
 impl Drop for MediaDialog {
     fn drop(&mut self) {
         if let Some(task) = self.task.take() {
@@ -71,7 +76,15 @@ impl DownweaveApp {
             d.task = None;
             match result {
                 Ok(info) => {
-                    d.choice = 0;
+                    // The quality picked last time, when this page has it too.
+                    let last = self.engine.config().media_quality;
+                    let usable = |o: &downweave_core::MediaOption| !o.needs_merge() || ffmpeg.is_some();
+                    d.choice = info
+                        .options
+                        .iter()
+                        .position(|o| usable(o) && last.as_deref() == Some(quality(&o.label)))
+                        .or_else(|| info.options.iter().position(usable))
+                        .unwrap_or(0);
                     d.message = info.options.is_empty().then(|| "Nothing downloadable was found there.".to_owned());
                     d.info = Some(info);
                 }
@@ -94,7 +107,7 @@ impl DownweaveApp {
                 let r = ui.add_enabled(
                     !looking,
                     widgets::input(&mut d.url)
-                        .hint_text("page with a video, or a .mpd manifest")
+                        .hint("https://\u{2026} the page with the video")
                         .desired_width(f32::INFINITY),
                 );
                 if std::mem::take(&mut d.focus) {
@@ -130,9 +143,7 @@ impl DownweaveApp {
                                 true,
                                 &p,
                             )
-                            .on_hover_text(
-                                "Downloads the official yt-dlp from GitHub and checks it. Takes a few seconds.",
-                            )
+                            .tip("Downloads the official yt-dlp from GitHub and checks it. Takes a few seconds.")
                             .clicked()
                         {
                             d.install = Some(self.start_ytdlp_job(ctx, None));
@@ -170,9 +181,10 @@ impl DownweaveApp {
                 if ffmpeg.is_none() && info.options.iter().any(|o| o.needs_merge()) {
                     crate::dialogs::note(
                         ui,
-                        "The sharpest choices keep picture and sound in separate files and need ffmpeg to join them. It isn't installed (winget install ffmpeg).",
+                        "The sharpest choices keep picture and sound apart. A free helper, ffmpeg, joins them.",
                         p.text_dim,
                     );
+                    crate::automation::ffmpeg_offer(ui, &p);
                 }
                 widgets::form_row(ui, "Save to", &p, |ui| {
                     widgets::folder_field(ui, &mut d.dir, &[], &p);
@@ -206,7 +218,7 @@ impl DownweaveApp {
                         && (ytdlp.is_some()
                             || d.url.split(['?', '#']).next().is_some_and(|u| u.trim().ends_with(".mpd")));
                     if widgets::button(ui, ButtonKind::Primary, Some(Icon::Search), "Find", can, &p).clicked()
-                        || (can && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                        || (can && crate::dialogs::enter(ui))
                     {
                         start = true;
                     }
@@ -229,12 +241,21 @@ impl DownweaveApp {
             let dir = (!d.dir.trim().is_empty()).then_some(dir);
             match self.engine.add_media(info, d.choice, dir, None) {
                 Ok(_) => {
+                    self.engine.save_now();
+                    if let Some(o) = info.options.get(d.choice) {
+                        let picked = Some(quality(&o.label).to_owned());
+                        let config = self.engine.config();
+                        if config.media_quality != picked {
+                            let _ =
+                                self.engine.update_config(downweave_core::Config { media_quality: picked, ..config });
+                        }
+                    }
                     let green = p.green;
                     self.toast(format!("Downloading “{}”", info.title), green);
                     self.page = crate::app::Page::Downloads;
                     return;
                 }
-                Err(e) => d.message = Some(e.to_string()),
+                Err(e) => d.message = Some(crate::table::plain_error(&e.to_string())),
             }
         }
         if start {
@@ -247,7 +268,7 @@ impl DownweaveApp {
             *d.phase.lock_ok() = Phase::Looking;
             let (engine, phase, ctx2) = (self.engine.clone(), Arc::clone(&d.phase), ctx.clone());
             d.task = Some(self.runtime.spawn(async move {
-                let result = engine.inspect_media(&url).await.map_err(|e| e.to_string());
+                let result = engine.inspect_media(&url).await.map_err(|e| crate::table::plain_error(&e.to_string()));
                 *phase.lock_ok() = Phase::Found(result);
                 ctx2.request_repaint();
             }));

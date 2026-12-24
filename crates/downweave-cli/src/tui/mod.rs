@@ -163,8 +163,11 @@ impl App {
             Mode::Normal => self.on_normal_key(key),
             Mode::Help => {}
             Mode::Confirm { id, name, delete_file } => match key.code {
-                KeyCode::Char('y' | 'Y') | KeyCode::Enter => match self.engine.remove(id, delete_file) {
-                    Ok(()) => self.notify(format!("Removed {name}"), false),
+                KeyCode::Char('y' | 'Y') => match self.engine.remove(id, delete_file) {
+                    Ok(()) => {
+                        self.engine.save_now();
+                        self.notify(format!("Removed {name}"), false);
+                    }
                     Err(e) => self.notify(e.to_string(), true),
                 },
                 KeyCode::Char('n' | 'N') | KeyCode::Esc => {}

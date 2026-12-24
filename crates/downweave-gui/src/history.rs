@@ -4,10 +4,11 @@ use std::collections::{BTreeSet, HashMap};
 
 use downweave_core::util::{format_bytes, format_relative, format_speed, format_timestamp, now_unix};
 use downweave_core::{Category, HistoryEntry, NewDownload, Status};
-use egui::{Align, Color32, CornerRadius, Layout, Margin, RichText, Sense, Stroke, Ui, vec2};
+use egui::{Align, Color32, CornerRadius, Layout, Margin, Sense, Stroke, Ui, vec2};
 
-use crate::app::DownweaveApp;
+use crate::app::{DownweaveApp, menu_item};
 use crate::icons::Icon;
+use crate::lang::{Hint, RichText, Say, Tip};
 use crate::widgets::{self, ButtonKind};
 
 const ROW_H: f32 = 42.0;
@@ -247,7 +248,7 @@ impl DownweaveApp {
             ui.horizontal_wrapped(|ui| {
                 let search = ui.add_sized(
                     [180.0, crate::theme::CONTROL_H],
-                    widgets::input(&mut self.history.query).hint_text("Search history"),
+                    widgets::input(&mut self.history.query).hint("Search history"),
                 );
                 if self.focus_search {
                     search.request_focus();
@@ -275,13 +276,16 @@ impl DownweaveApp {
                     &p,
                 );
                 let label = self.history.category.map_or("All types".to_owned(), |c| self.cfg.category_label(c));
-                widgets::dropdown(&p, "history-category").selected_text(label).width(130.0).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.history.category, None, "All types");
-                    for c in self.cfg.categories() {
-                        let name = self.cfg.category_label(c);
-                        ui.selectable_value(&mut self.history.category, Some(c), name);
-                    }
-                });
+                widgets::dropdown(&p, "history-category").selected_text(crate::lang::own(label)).width(130.0).show_ui(
+                    ui,
+                    |ui| {
+                        ui.selectable_value(&mut self.history.category, None, crate::lang::own("All types"));
+                        for c in self.cfg.categories() {
+                            let name = self.cfg.category_label(c);
+                            ui.selectable_value(&mut self.history.category, Some(c), crate::lang::own(name));
+                        }
+                    },
+                );
             });
             ui.add_space(4.0);
         });
@@ -359,6 +363,7 @@ impl DownweaveApp {
                 new.options.file_name = Some(file_name);
                 let r = self.engine.add(new).map(|_| ());
                 if r.is_ok() {
+                    self.engine.save_now();
                     self.toast("Added to the download list", accent);
                 }
                 self.report(r);
@@ -426,6 +431,9 @@ fn history_row(
 ) -> Option<RowAction> {
     let mut action = None;
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
+    response.widget_info(|| {
+        crate::lang::selected(egui::Role::Button, true, selected, crate::widgets::display_name(&e.file_name, &e.url))
+    });
     // The row's buttons come forward with the pointer or the selection.
     let forward = widgets::fade(ui, response.id.with("hover"), selected || ui.rect_contains_pointer(rect));
     let painter = ui.painter();
@@ -439,18 +447,18 @@ fn history_row(
     crate::icons::paint(painter, ic, Icon::for_category(e.category), p.text_dim);
 
     let missing = e.status == Status::Completed && !crate::table::file_exists(&e.path);
-    // Five 30 px buttons at the right edge, then the size/speed and date columns.
+    // Three 30 px buttons at the right edge, then the size/speed and date columns.
     let wide = rect.width() > 700.0;
-    let meta_x = rect.right() - 12.0 - 150.0 - 16.0 - 190.0;
+    let meta_x = rect.right() - 12.0 - 90.0 - 16.0 - 190.0;
     let text_left = rect.left() + 44.0;
-    let text_right = if wide { meta_x - 14.0 } else { rect.right() - 12.0 - 150.0 - 8.0 }.max(text_left + 80.0);
+    let text_right = if wide { meta_x - 14.0 } else { rect.right() - 12.0 - 90.0 - 8.0 }.max(text_left + 80.0);
     let name = crate::widgets::fit_name(
         painter,
         &crate::widgets::display_name(&e.file_name, &e.url),
         &egui::FontId::proportional(crate::theme::size::MD),
         text_right - text_left,
     );
-    painter.text(
+    painter.say(
         egui::pos2(text_left, rect.top() + 13.0),
         egui::Align2::LEFT_CENTER,
         name,
@@ -458,7 +466,7 @@ fn history_row(
         p.text,
     );
     let sub = if e.status == Status::Failed {
-        e.error.as_deref().map_or_else(|| "Failed".to_owned(), crate::app::capitalize)
+        e.error.as_deref().map_or_else(|| "Failed".to_owned(), crate::table::plain_error)
     } else if missing {
         format!("File moved or deleted  ·  {}", e.host)
     } else {
@@ -477,7 +485,7 @@ fn history_row(
         p.text_dim
     };
     let sub = ellipsize(painter, &sub, egui::FontId::proportional(12.0), text_right - text_left);
-    painter.text(
+    painter.say(
         egui::pos2(text_left, rect.top() + 29.0),
         egui::Align2::LEFT_CENTER,
         sub,
@@ -487,7 +495,7 @@ fn history_row(
 
     // Size and speed, then when.
     if wide {
-        painter.text(
+        painter.say(
             egui::pos2(meta_x, rect.top() + 13.0),
             egui::Align2::LEFT_CENTER,
             e.size.map_or("—".into(), format_bytes),
@@ -495,7 +503,7 @@ fn history_row(
             p.text,
         );
         let speed = if e.average_speed() > 0.0 { format_speed(e.average_speed()) } else { String::new() };
-        painter.text(
+        painter.say(
             egui::pos2(meta_x, rect.top() + 29.0),
             egui::Align2::LEFT_CENTER,
             speed,
@@ -503,7 +511,7 @@ fn history_row(
             p.text_dim,
         );
         let when = format_relative(e.finished_at, now);
-        painter.text(
+        painter.say(
             egui::pos2(meta_x + 84.0, rect.top() + 13.0),
             egui::Align2::LEFT_CENTER,
             when,
@@ -514,7 +522,7 @@ fn history_row(
 
     // Row buttons, drawn from the right edge.
     let mut x = rect.right() - 12.0;
-    let mut button = |ui: &mut Ui, icon: Icon, tip: &str, enabled: bool| -> bool {
+    let mut button = |ui: &mut Ui, icon: Icon, tip: &str, enabled: bool| -> egui::Response {
         let r = egui::Rect::from_min_size(egui::pos2(x - 28.0, rect.center().y - 14.0), vec2(28.0, 28.0));
         x -= 30.0;
         let resp = ui.interact(r, response.id.with(tip), if enabled { Sense::click() } else { Sense::hover() });
@@ -526,20 +534,27 @@ fn history_row(
         } else {
             p.text_dim.gamma_multiply(0.45 + 0.55 * forward)
         };
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tip));
+        resp.widget_info(|| crate::lang::labeled(egui::Role::Button, enabled, tip));
         crate::icons::paint(ui.painter(), r.shrink(6.0), icon, c);
-        resp.on_hover_text(tip).clicked() && enabled
+        resp.tip(tip)
     };
-    if button(ui, Icon::Close, "Forget this entry", true) {
-        action = Some(RowAction::Forget(e.id));
-    }
-    if button(ui, Icon::Copy, "Copy link", true) {
-        action = Some(RowAction::CopyLink(e.url.clone()));
-    }
-    if button(ui, Icon::Retry, "Download again", true) {
-        action = Some(RowAction::Again(e.url.clone(), e.file_name.clone()));
-    }
-    if button(ui, Icon::FolderOpen, "Show in folder", !missing && e.status == Status::Completed) {
+    let more = button(ui, Icon::More, "More", true);
+    egui::Popup::menu(&more).show(|ui| {
+        ui.set_min_width(190.0);
+        if menu_item(ui, p, Icon::Retry, "Download again", true) {
+            action = Some(RowAction::Again(e.url.clone(), e.file_name.clone()));
+            ui.close();
+        }
+        if menu_item(ui, p, Icon::Copy, "Copy link", true) {
+            action = Some(RowAction::CopyLink(e.url.clone()));
+            ui.close();
+        }
+        if menu_item(ui, p, Icon::Close, "Remove from history", true) {
+            action = Some(RowAction::Forget(e.id));
+            ui.close();
+        }
+    });
+    if button(ui, Icon::FolderOpen, "Show in folder", !missing && e.status == Status::Completed).clicked() {
         action = Some(RowAction::Reveal(e.path.clone()));
     }
     if button(
@@ -547,7 +562,9 @@ fn history_row(
         Icon::External,
         if missing { "The file was moved or deleted" } else { "Open" },
         !missing && e.status == Status::Completed,
-    ) {
+    )
+    .clicked()
+    {
         action = Some(RowAction::Open(e.path.clone()));
     }
     if action.is_none() && response.clicked() {
@@ -558,7 +575,7 @@ fn history_row(
 
 /// `text` shortened with an ellipsis to fit `max_w` points.
 fn ellipsize(painter: &egui::Painter, text: &str, font: egui::FontId, max_w: f32) -> String {
-    let width = |s: &str| painter.layout_no_wrap(s.to_owned(), font.clone(), Color32::WHITE).size().x;
+    let width = |s: &str| painter.lay(s.to_owned(), font.clone(), Color32::WHITE).size().x;
     if width(text) <= max_w {
         return text.to_owned();
     }

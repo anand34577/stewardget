@@ -1,11 +1,12 @@
 //! The menu bar (File, Tasks, Tools, Help) and the keyboard shortcuts sheet.
 
 use downweave_core::Status;
-use egui::{RichText, Ui};
+use egui::Ui;
 
 use crate::app::{AfterAll, DownweaveApp, Page, menu_item};
 use crate::dialogs::{ASK_W, dialog, footer, scroll_body};
 use crate::icons::Icon;
+use crate::lang::RichText;
 use crate::widgets::{self, ButtonKind};
 
 /// Shortcut, what it does.
@@ -36,10 +37,10 @@ impl DownweaveApp {
     pub fn menu_bar(&mut self, ui: &mut Ui) -> f32 {
         egui::MenuBar::new()
             .ui(ui, |ui| {
-                ui.menu_button("File", |ui| self.file_menu(ui));
-                ui.menu_button("Tasks", |ui| self.tasks_menu(ui));
-                ui.menu_button("Tools", |ui| self.tools_menu(ui));
-                ui.menu_button("Help", |ui| self.help_menu(ui)).response.rect.right()
+                ui.menu_button(crate::lang::own("File"), |ui| self.file_menu(ui));
+                ui.menu_button(crate::lang::own("Tasks"), |ui| self.tasks_menu(ui));
+                ui.menu_button(crate::lang::own("Tools"), |ui| self.tools_menu(ui));
+                ui.menu_button(crate::lang::own("Help"), |ui| self.help_menu(ui)).response.rect.right()
             })
             .inner
     }
@@ -48,11 +49,11 @@ impl DownweaveApp {
     pub fn menu_bar_compact(&mut self, ui: &mut Ui) -> f32 {
         egui::MenuBar::new()
             .ui(ui, |ui| {
-                ui.menu_button("Menu", |ui| {
-                    ui.menu_button("File", |ui| self.file_menu(ui));
-                    ui.menu_button("Tasks", |ui| self.tasks_menu(ui));
-                    ui.menu_button("Tools", |ui| self.tools_menu(ui));
-                    ui.menu_button("Help", |ui| self.help_menu(ui));
+                ui.menu_button(crate::lang::own("Menu"), |ui| {
+                    ui.menu_button(crate::lang::own("File"), |ui| self.file_menu(ui));
+                    ui.menu_button(crate::lang::own("Tasks"), |ui| self.tasks_menu(ui));
+                    ui.menu_button(crate::lang::own("Tools"), |ui| self.tools_menu(ui));
+                    ui.menu_button(crate::lang::own("Help"), |ui| self.help_menu(ui));
                 })
                 .response
                 .rect
@@ -64,21 +65,28 @@ impl DownweaveApp {
     fn file_menu(&mut self, ui: &mut Ui) {
         let p = self.palette;
         if menu_item(ui, &p, Icon::Plus, "Add downloads…  Ctrl+N", true) {
-            self.page = Page::Downloads;
             self.open_add(None);
             ui.close();
         }
-        if menu_item(ui, &p, Icon::Layers, "Batch download…", true) {
-            self.open_add(Some("https://example.com/files/image[001-100].jpg".into()));
+        if menu_item(ui, &p, Icon::Layers, "Numbered series of files…", true) {
+            self.open_series();
             ui.close();
         }
-        if menu_item(ui, &p, Icon::Globe, "Grab files from a web page…", true) {
+        if menu_item(ui, &p, Icon::Globe, "Get all files from a web page…", true) {
             self.grab_dialog = Some(crate::grab::GrabDialog::new(None));
             ui.close();
         }
-        if menu_item(ui, &p, Icon::Video, "Video or audio from a page…", true) {
+        if menu_item(ui, &p, Icon::Video, "Get video or audio from a page…", true) {
             let dir = self.engine.config().download_dir.display().to_string();
             self.media_dialog = Some(crate::media::MediaDialog::new(None, dir));
+            ui.close();
+        }
+        if menu_item(ui, &p, Icon::Archive, "Look inside an online ZIP…", true) {
+            self.open_zip(String::new(), Default::default());
+            ui.close();
+        }
+        if menu_item(ui, &p, Icon::Drive, "Carry on a download from another computer…", true) {
+            self.pick_carried();
             ui.close();
         }
         ui.separator();
@@ -138,7 +146,7 @@ impl DownweaveApp {
             ui.close();
         }
         ui.separator();
-        if menu_item(ui, &p, Icon::Trash, "Remove  Del", has_sel) {
+        if menu_item(ui, &p, Icon::Trash, "Remove from list  Del", has_sel) {
             self.remove_selected(false);
             ui.close();
         }
@@ -155,8 +163,21 @@ impl DownweaveApp {
             self.engine.pause_all();
             ui.close();
         }
+        ui.menu_button(crate::lang::own("        Pause for a while"), |ui| {
+            for (minutes, label) in crate::assist::PAUSES {
+                if ui.button(crate::lang::own(label)).clicked() {
+                    self.pause_for(minutes);
+                    ui.close();
+                }
+            }
+        });
+        let failed = self.tally.count(|s| s == Status::Failed);
+        if menu_item(ui, &p, Icon::Retry, &format!("Retry {failed} failed"), failed > 0) {
+            self.retry_failed();
+            ui.close();
+        }
         let done = self.tally.count(|s| s == Status::Completed);
-        if menu_item(ui, &p, Icon::Checks, &format!("Clear {done} completed"), done > 0) {
+        if menu_item(ui, &p, Icon::Checks, &format!("Clear {done} completed from the list"), done > 0) {
             self.clear_completed();
             ui.close();
         }
@@ -176,18 +197,30 @@ impl DownweaveApp {
             self.page = Page::Tools;
             ui.close();
         }
+        if menu_item(ui, &p, Icon::Checks, "Check and repair a file…", true) {
+            self.open_repair(None);
+            ui.close();
+        }
+        if menu_item(ui, &p, Icon::Export, "Send files to a phone…", true) {
+            self.pick_for_phone();
+            ui.close();
+        }
+        if menu_item(ui, &p, Icon::Monitor, "Work with my other computers…", true) {
+            self.open_settings(crate::settings::Tab::Network);
+            ui.close();
+        }
         if menu_item(ui, &p, Icon::Chart, "Statistics", true) {
             self.page = Page::Stats;
             ui.close();
         }
-        if menu_item(ui, &p, Icon::Globe, "Browser extension…", true) {
+        if menu_item(ui, &p, Icon::Globe, "Connect browser…", true) {
             self.open_settings(crate::settings::Tab::Browser);
             ui.close();
         }
         ui.separator();
-        ui.menu_button("        When all downloads finish", |ui| {
+        ui.menu_button(crate::lang::own("        When all downloads finish"), |ui| {
             for action in AfterAll::ALL {
-                if ui.selectable_label(self.after_all == action, action.label()).clicked() {
+                if ui.selectable_label(self.after_all == action, crate::lang::own(action.label())).clicked() {
                     self.after_all = action;
                     ui.close();
                 }
@@ -202,6 +235,26 @@ impl DownweaveApp {
 
     fn help_menu(&mut self, ui: &mut Ui) {
         let p = self.palette;
+        for (i, (title, _)) in crate::help::PAGES.iter().enumerate() {
+            if menu_item(ui, &p, Icon::Info, title, true) {
+                self.help_open = Some(i);
+                ui.close();
+            }
+        }
+        ui.separator();
+        if menu_item(ui, &p, Icon::Checks, "Setup guide…", true) {
+            self.welcome = Some(crate::dialogs::Welcome::again(&self.engine.config()));
+            ui.close();
+        }
+        if menu_item(ui, &p, Icon::Checks, "Setup checklist", true) {
+            self.checklist_open = true;
+            self.page = Page::Overview;
+            ui.close();
+        }
+        if menu_item(ui, &p, Icon::Inbox, "Recent messages", true) {
+            self.messages_open = true;
+            ui.close();
+        }
         if menu_item(ui, &p, Icon::Keyboard, "Keyboard shortcuts  F1", true) {
             self.shortcuts_open = true;
             ui.close();

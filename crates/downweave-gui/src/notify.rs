@@ -1,13 +1,21 @@
 //! System notifications for finished and failed downloads.
 
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 /// The app id the Windows installer gives the Start-menu shortcut. Toasts
 /// carry Downweave's name and icon when that shortcut exists.
 #[cfg(windows)]
 const APP_ID: &str = "dev.downweave.Downweave";
 
-/// Shows a notification without blocking the interface. Failures are ignored:
-/// a missing notification server must never get in the way of a download.
-pub fn show(summary: String, body: String) {
+/// Shows a notification without blocking the interface. Clicking it brings
+/// Downweave forward (`show` is set); with a `file` it also offers to open it.
+/// Failures are ignored: a missing notification server must never get in the
+/// way of a download.
+pub fn show(summary: String, body: String, file: Option<PathBuf>, show: Arc<AtomicBool>, ctx: egui::Context) {
+    use crate::lang::own;
+    let (summary, body) = (own(summary), body.lines().map(own).collect::<Vec<_>>().join("\n"));
     std::thread::spawn(move || {
         let mut n = notify_rust::Notification::new();
         n.summary(&summary).body(&body).appname("Downweave");
@@ -16,8 +24,36 @@ pub fn show(summary: String, body: String) {
             n.app_id(APP_ID);
         }
         #[cfg(all(unix, not(target_os = "macos")))]
-        n.icon("dev.downweave.Downweave");
-        let _ = n.show();
+        n.icon("dev.downweave.Downweave").action("default", &own("Show Downweave"));
+        if file.is_some() {
+            n.action("open", &own("Open")).action("folder", &own("Show in folder"));
+        }
+        let Ok(shown) = n.show() else { return };
+        #[cfg(not(target_os = "macos"))]
+        {
+            use notify_rust::NotificationResponse as Response;
+            let _ = shown.wait_for_response(move |r: &Response| {
+                let to_front = || {
+                    show.store(true, Ordering::SeqCst);
+                    ctx.request_repaint();
+                };
+                match (r, &file) {
+                    (Response::Action(a), Some(file)) if a == "open" => {
+                        // The window says why when the file can't be opened.
+                        if downweave_core::util::open_with_system(file).is_err() {
+                            to_front();
+                        }
+                    }
+                    (Response::Action(a), Some(file)) if a == "folder" => {
+                        let _ = downweave_core::util::reveal_in_file_manager(file);
+                    }
+                    (Response::Default | Response::Action(_), _) => to_front(),
+                    _ => {}
+                }
+            });
+        }
+        #[cfg(target_os = "macos")]
+        let _ = (shown, show, ctx);
     });
 }
 

@@ -3,18 +3,23 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod assist;
 mod automation;
 mod autostart;
 mod capture;
 mod categories;
+mod checklist;
 mod details;
 mod dialogs;
+mod extras;
 mod frame;
 mod grab;
+mod help;
 mod history;
 mod icons;
 mod insight;
 mod lanes;
+mod lang;
 mod media;
 mod menubar;
 mod notify;
@@ -27,6 +32,7 @@ mod settings;
 mod stats;
 mod table;
 mod theme;
+mod together;
 mod toolbox;
 mod tray;
 mod updates;
@@ -52,9 +58,16 @@ pub struct Launch {
 
 impl Launch {
     fn from_args() -> Self {
+        Self::parse(std::env::args().skip(1))
+    }
+
+    fn parse(args: impl Iterator<Item = String>) -> Self {
         let mut launch = Launch::default();
-        for arg in std::env::args().skip(1) {
+        for arg in args {
             match arg.as_str() {
+                // The browser extension starts the app with a `downweave:` address.
+                // Any web page could open one too, so what follows is never used.
+                a if a.get(..10).is_some_and(|s| s.eq_ignore_ascii_case("downweave:")) => launch.background = true,
                 "--background" | "--minimized" => launch.background = true,
                 "--setup-extension" => launch.setup_extension = true,
                 "--quit" => launch.quit = true,
@@ -198,4 +211,19 @@ pub const ICON_RGBA: &[u8] = include_bytes!("../assets/icon-128.rgba");
 
 fn app_icon() -> egui::IconData {
     egui::IconData { rgba: ICON_RGBA.to_vec(), width: 128, height: 128 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Launch;
+
+    #[test]
+    fn a_downweave_address_only_starts_the_app() {
+        let parse = |args: &[&str]| Launch::parse(args.iter().map(|a| (*a).to_owned()));
+        for address in ["downweave:start", "Downweave://https://evil.example/x.exe", "downweave:--quit"] {
+            let l = parse(&[address]);
+            assert!(l.background && l.urls.is_empty() && !l.quit && !l.setup_extension, "{address}");
+        }
+        assert_eq!(parse(&["https://example.org/a.zip"]).urls.len(), 1);
+    }
 }

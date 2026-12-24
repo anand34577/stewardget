@@ -152,6 +152,44 @@ two differ only in `manifest.json`: Chromium rejects `background.scripts` in
 Manifest V3 and Firefox does not run a service worker), so every kind of install has the same folder to load and the
 browser picks up the new version after an update.
 
+## Beyond one whole file
+
+These modules sit beside the download task and share its building blocks.
+
+- **`ranged.rs`** reads byte ranges of a file on a server: 2 MiB requests, several at
+  once, delivered in order, each retried by itself. Its traffic counts towards the
+  speed limit, the statistics and the monthly cap.
+- **`peek.rs`** lists a ZIP on a server from its end record and central directory
+  (ZIP64 and self-extracting files included). Chosen entries that lie close together
+  are fetched as one stretch, unpacked while they arrive and checked with their CRC.
+  Names are cleaned, so no entry can leave the target folder.
+- **`carry.rs`** packs an unfinished download into one `.downweave` file: a JSON
+  description, only the finished ranges, and a SHA-256 over everything. Cookies and
+  passwords stay behind. Unpacking restores the `.vxpart` and `.vxmeta` pair.
+- **`repair.rs`** finds damaged parts through a torrent or metalink piece list, a ZIP's
+  CRCs or a paired computer's checksums. Good parts go to a spare file first and
+  replace the bad bytes only once they are proven right.
+- **`serve.rs`** hands out files over HTTP. **Playing** listens on `127.0.0.1` with a
+  random key per download. It serves the partial file and waits for missing bytes; the
+  newest request sets the playhead, and the segment table then hands out small pieces
+  from there on (`SegmentTable::claim_from`). **Send to phone** binds to one private
+  address, serves only the chosen files under a 128-bit key (or a 6-digit code with 8
+  tries), and ends with its window or after 30 idle minutes. This traffic is plain HTTP.
+- **`qr.rs`** draws the QR code (versions 1 to 6, level M).
+
+### Paired computers (`pair.rs`)
+
+Off by default. When on, one TCP port accepts private addresses only, and a UDP
+responder on the same port helps computers find each other. A pairing code of 60 random
+bits is valid for ten minutes, one computer and ten wrong tries. It is exchanged for a
+random 256-bit key, stored like the other secrets. Each connection derives fresh
+AES-256-GCM keys from it and two nonces.
+
+A paired computer is one more **lane** of a download: it fetches ranges with its own
+connection and passes them on. If it goes away, the other lanes take over its work. It
+can read only files that were downloaded here, by exact name and size, writes only new
+files into the download folder, and refuses links into the home network.
+
 ## Single instance
 
 The data directory holds an exclusive lock (`downweave.lock`), so only one engine
@@ -169,6 +207,10 @@ also runs while the window is minimised, when `App::ui` is skipped.
   typeface and icons come from a subset of the Lucide icon font (`icons.rs`),
   so nothing depends on system or emoji fonts. Themes and accents live in
   `theme.rs`; every control shares one height (`CONTROL_H`) so rows line up.
+- **Language.** The code holds English text. `lang.rs` stands in front of every call
+  that shows text and looks it up in `assets/hi.tsv` (English, tab, Hindi; `{}` or
+  `{1}` marks a value). A text that is missing there stays English. Hindi letters come
+  from a font of the system.
 - **TUI** (`downweave`, ratatui): the same model in a terminal. Columns adapt to width.
 - **CLI** (`downweave get`): an in-memory engine plus indicatif progress bars;
   partial files make re-runs resume.
@@ -179,4 +221,5 @@ also runs while the window is minimised, when `App::ui` is skipped.
 HTTP server that can throttle, drop connections, return 503s, cap concurrent
 connections and change ETags. It covers segmentation, fallback without ranges,
 pause/resume, restart persistence, speed limits, checksums, link refresh and the
-API's security rules.
+API's security rules, as well as reading ZIPs, carrying a download over, playing, sharing
+with a phone and repairs. Two engines paired over loopback are tested in `pair.rs`.

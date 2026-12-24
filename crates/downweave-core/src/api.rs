@@ -81,16 +81,16 @@ pub(crate) async fn serve(listener: TcpListener, inner: Weak<Inner>, stop: Cance
     while clients.join_next().await.is_some() {}
 }
 
-struct Request {
-    method: String,
-    path: String,
-    query: String,
-    headers: Vec<(String, String)>,
-    body: Vec<u8>,
+pub(crate) struct Request {
+    pub method: String,
+    pub path: String,
+    pub query: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
 }
 
 impl Request {
-    fn header(&self, name: &str) -> Option<&str> {
+    pub(crate) fn header(&self, name: &str) -> Option<&str> {
         self.headers.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
     }
 
@@ -100,7 +100,7 @@ impl Request {
     }
 
     /// Whether the query string has `name` set to something other than `0`/`false`.
-    fn flag(&self, name: &str) -> bool {
+    pub(crate) fn flag(&self, name: &str) -> bool {
         self.query
             .split('&')
             .filter_map(|p| p.split_once('=').or(Some((p, "1"))))
@@ -108,7 +108,7 @@ impl Request {
     }
 }
 
-async fn read_request(stream: &mut TcpStream) -> Option<Request> {
+pub(crate) async fn read_request(stream: &mut TcpStream) -> Option<Request> {
     let mut buf = Vec::with_capacity(2048);
     let mut tmp = [0u8; 4096];
     let header_end = loop {
@@ -321,7 +321,7 @@ async fn handle(mut stream: TcpStream, inner: Weak<Inner>) {
         }
         return match req.method.as_str() {
             "POST" => match serde_json::from_slice::<serde_json::Value>(&req.body) {
-                Ok(message) => match crate::mcp::handle(&engine, message).await {
+                Ok(message) => match answer_mcp(&engine, message).await {
                     Some(reply) => respond(&mut stream, 200, &reply).await,
                     None => respond_empty(&mut stream, 202).await,
                 },
@@ -410,6 +410,7 @@ async fn handle(mut stream: TcpStream, inner: Weak<Inner>) {
             };
             match engine.capture_many(captures) {
                 Ok(results) => {
+                    save(&engine).await;
                     let results: Vec<Added> = results.into_iter().map(|(id, action)| Added { id, action }).collect();
                     respond(&mut stream, 200, &results).await;
                 }
@@ -471,7 +472,10 @@ async fn handle(mut stream: TcpStream, inner: Weak<Inner>) {
                 title: String,
             }
             match engine.add_media(&info, pick.index, None, None) {
-                Ok(ids) => respond(&mut stream, 200, &Added { ids, title: info.title.clone() }).await,
+                Ok(ids) => {
+                    save(&engine).await;
+                    respond(&mut stream, 200, &Added { ids, title: info.title.clone() }).await;
+                }
                 Err(e) => respond(&mut stream, 400, &Message { error: &e.to_string() }).await,
             }
         }
@@ -558,7 +562,10 @@ async fn handle(mut stream: TcpStream, inner: Weak<Inner>) {
                 _ => return respond(&mut stream, 404, &Message { error: "not found" }).await,
             };
             match result {
-                Ok(()) => respond(&mut stream, 200, &Message { error: "" }).await,
+                Ok(()) => {
+                    save(&engine).await;
+                    respond(&mut stream, 200, &Message { error: "" }).await;
+                }
                 Err(crate::Error::NotFound) => {
                     respond(&mut stream, 404, &Message { error: "download not found" }).await
                 }
@@ -567,6 +574,18 @@ async fn handle(mut stream: TcpStream, inner: Weak<Inner>) {
         }
         _ => respond(&mut stream, 404, &Message { error: "not found" }).await,
     }
+}
+
+async fn answer_mcp(engine: &Engine, message: serde_json::Value) -> Option<serde_json::Value> {
+    let reply = crate::mcp::handle(engine, message).await;
+    save(engine).await;
+    reply
+}
+
+/// Saves the list before the client hears "done". File I/O, so off the async threads.
+async fn save(engine: &Engine) {
+    let engine = engine.clone();
+    let _ = tokio::task::spawn_blocking(move || engine.save_now()).await;
 }
 
 async fn respond_empty(stream: &mut TcpStream, status: u16) {
@@ -581,7 +600,7 @@ fn clean(value: &str) -> String {
 }
 
 /// `127.0.0.1`, `localhost` or `[::1]`, with or without a port.
-fn is_loopback_host(host: &str) -> bool {
+pub(crate) fn is_loopback_host(host: &str) -> bool {
     let name = host
         .rsplit_once(':')
         .filter(|(_, port)| !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()))

@@ -12,7 +12,14 @@ step.
   with the page's cookies, the referrer and your user agent, so downloads that
   need a login keep working.
 - Adds **Download with Downweave** to the context menu of links, images, video and audio.
+- **Download selected links with Downweave** sends only the links in the marked text.
 - Leaves the download to the browser when Downweave isn't running, so nothing is lost.
+  A notification says so and offers to move it.
+- **Moves downloads the browser is already running** to Downweave: open the popup, or
+  right-click the toolbar button. The browser's own downloads page can't be extended,
+  so the button can't be there. A moved download starts again from the beginning.
+- **Start Downweave** in the popup opens the app when it is closed. The browser asks
+  first. It works when Downweave was installed with its installer.
 - Leaves downloads from private (incognito) windows to the browser.
 - **Alt+click** a link to keep that one download in the browser.
 - Powers **Refresh link**: when Downweave is waiting for a fresh link, the next
@@ -37,15 +44,24 @@ Firefox.
   Temporary Add-on…* and select `manifest.json` in the
   `browser-extension-firefox` folder (it lasts until Firefox restarts). Then allow access to all websites on the add-on's Permissions tab.
 
+## What stays in the browser
+
+- Files that answer a form and can't be asked for a second time.
+- Files the page makes itself, such as an exported picture.
+- Private windows, Alt+click, and what your filters exclude.
+
 ## Settings (toolbar popup)
 
 | Setting | Meaning |
 |---|---|
 | Capture browser downloads | Master switch |
+| Tell me when the browser keeps a download | Notification when Downweave didn't answer |
 | Leave files smaller than | Small files stay in the browser |
 | Never capture these extensions | e.g. `pdf, jpg` |
 | Never capture on these sites | e.g. `mybank.com` (covers subdomains); the popup has a one-click button for the current site |
 | Port / Token | Must match *Settings › Browser* in Downweave |
+
+Changes are saved as you make them.
 
 ## Privacy
 

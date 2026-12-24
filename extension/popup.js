@@ -8,6 +8,7 @@ const DEFAULTS = {
   skipSites: "",
   videoButton: true,
   videoButtonSkipSites: "",
+  notifyKept: true,
 };
 const ALL_SITES = { origins: ["<all_urls>"] };
 const $ = (id) => document.getElementById(id);
@@ -22,8 +23,10 @@ async function load() {
   $("skipSites").value = s.skipSites;
   $("videoButton").checked = s.videoButton;
   $("videoButtonSkipSites").value = s.videoButtonSkipSites;
+  $("notifyKept").checked = s.notifyKept;
   $("version").textContent = `v${ext.runtime.getManifest().version}`;
   await showSiteButton();
+  await showMoves();
   await showMedia();
   await checkAccess();
   refreshStatus();
@@ -39,6 +42,54 @@ function sizeText(bytes) {
     i++;
   }
   return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
+}
+
+/** What the browser itself is downloading, each with a button that moves it to Downweave. */
+async function showMoves() {
+  const r = await ext.runtime.sendMessage({ type: "browser-downloads" }).catch(() => null);
+  const list = r?.list ?? [];
+  $("moves").hidden = list.length === 0;
+  $("moveAll").hidden = list.filter((d) => d.movable).length < 2;
+  $("moveList").replaceChildren(
+    ...list.map((d) => {
+      const li = document.createElement("li");
+      const info = document.createElement("div");
+      info.className = "info";
+      const name = document.createElement("div");
+      name.className = "name";
+      name.textContent = d.name;
+      name.title = d.name;
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      const done = d.total ? `${sizeText(d.received) || "0 B"} of ${sizeText(d.total)}` : sizeText(d.received);
+      meta.textContent = [d.stopped ? "Stopped" : "", done, d.host].filter(Boolean).join(" · ");
+      info.append(name, meta);
+      if (d.reason) {
+        const why = document.createElement("div");
+        why.className = "meta why";
+        why.textContent = d.reason;
+        info.append(why);
+      }
+      li.append(info);
+      if (d.movable) {
+        const button = document.createElement("button");
+        button.textContent = "Move";
+        button.setAttribute("aria-label", `Move ${d.name} to Downweave`);
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          const res = await ext.runtime.sendMessage({ type: "move", id: d.id }).catch(() => null);
+          button.textContent = res?.ok ? "Moved ✓" : "Move";
+          button.disabled = Boolean(res?.ok);
+          $("moveResult").textContent = res?.ok
+            ? `${d.name} is in Downweave now.`
+            : `Not moved: ${res?.error || "the extension didn't answer"}.`;
+          refreshStatus();
+        });
+        li.append(button);
+      }
+      return li;
+    }),
+  );
 }
 
 /** Videos, audio and streams the current tab loaded, each with a Download button. */
@@ -58,7 +109,7 @@ async function showMedia() {
     name.title = m.url;
     const meta = document.createElement("div");
     meta.className = "meta";
-    meta.textContent = m.kind === "hls" ? "Stream (HLS)" : [m.type, sizeText(m.size)].filter(Boolean).join(" · ");
+    meta.textContent = m.kind === "hls" ? "Stream" : [m.type, sizeText(m.size)].filter(Boolean).join(" · ");
     info.append(name, meta);
     const button = document.createElement("button");
     button.textContent = "Download";
@@ -103,12 +154,13 @@ async function refreshStatus() {
         : "";
   } else if (r?.status === 401) {
     text = "Wrong token";
-    hint = "The token must match Settings › Browser in Downweave.";
+    hint = "The token must match Downweave's Settings › Browser › More browser options.";
   } else if (r?.status) {
     text = "Downweave refused the connection";
-    hint = `Check the port in Settings › Browser in Downweave (answer: ${r.status}).`;
+    hint = `Check the port in Downweave's Settings › Browser › More browser options (answer: ${r.status}).`;
   }
   $("open").hidden = !r?.ok;
+  $("start").hidden = Boolean(r?.ok || r?.status);
   $("dot").className = `dot ${r?.ok ? "on" : "off"}`;
   $("state").textContent = r?.ok ? "connected" : "not connected";
   $("message").textContent = text;
@@ -139,9 +191,10 @@ async function save() {
     skipSites: $("skipSites").value,
     videoButton: $("videoButton").checked,
     videoButtonSkipSites: $("videoButtonSkipSites").value,
+    notifyKept: $("notifyKept").checked,
   });
-  $("save").textContent = "Saved";
-  setTimeout(() => ($("save").textContent = "Save"), 1200);
+  $("saved").textContent = "Saved ✓";
+  setTimeout(() => ($("saved").textContent = "Changes are saved as you make them."), 1200);
   refreshStatus();
 }
 
@@ -170,7 +223,7 @@ async function showSiteButton() {
   button.hidden = !site;
   if (!site) return;
   const listed = sites().some((s) => s.toLowerCase() === site.toLowerCase());
-  button.textContent = listed ? `Capture downloads on ${site} again` : `Don't capture downloads on ${site}`;
+  button.textContent = listed ? `Send downloads from ${site} to Downweave again` : `Leave downloads from ${site} to the browser`;
   button.onclick = async () => {
     const rest = sites().filter((s) => s.toLowerCase() !== site.toLowerCase());
     $("skipSites").value = (listed ? rest : [...rest, site]).join(", ");
@@ -179,10 +232,24 @@ async function showSiteButton() {
   };
 }
 
-$("save").addEventListener("click", save);
+for (const id of ["port", "token", "minSizeKb", "skipExtensions", "skipSites", "videoButtonSkipSites"]) {
+  $(id).addEventListener("change", async () => {
+    await save();
+    if (id === "skipSites") await showSiteButton();
+  });
+}
 $("open").addEventListener("click", async () => {
   const r = await ext.runtime.sendMessage({ type: "show" }).catch(() => null);
   if (r?.shown) window.close();
+});
+$("start").addEventListener("click", async () => {
+  $("start").disabled = true;
+  $("start").textContent = "Starting…";
+  const r = await ext.runtime.sendMessage({ type: "start" }).catch(() => null);
+  $("start").disabled = false;
+  $("start").textContent = "Start Downweave";
+  await refreshStatus();
+  if (!r?.ok) $("hint").textContent = "It didn't start from here. Open Downweave from your computer's menu of programs.";
 });
 $("all").addEventListener("click", async () => {
   $("all").disabled = true;
@@ -190,7 +257,10 @@ $("all").addEventListener("click", async () => {
   const out = $("allResult");
   out.hidden = false;
   if (r?.sent) {
-    out.textContent = `Sent ${r.sent} links. Pick the ones you want in Downweave.`;
+    out.textContent =
+      r.total > r.sent
+        ? `Sent the first ${r.sent} of ${r.total} links, files first. Pick the ones you want in Downweave.`
+        : `Sent ${r.sent} links. Pick the ones you want in Downweave.`;
   } else if (r?.sent === 0) {
     out.textContent = "This page has no links.";
   } else {
@@ -200,6 +270,17 @@ $("all").addEventListener("click", async () => {
 });
 $("enabled").addEventListener("change", save);
 $("videoButton").addEventListener("change", save);
+$("notifyKept").addEventListener("change", save);
+$("moveAll").addEventListener("click", async () => {
+  $("moveAll").disabled = true;
+  const r = await ext.runtime.sendMessage({ type: "move" }).catch(() => null);
+  await showMoves();
+  $("moveAll").disabled = false;
+  const moved = r?.moved ? `Moved ${r.moved} to Downweave. ` : "";
+  $("moveResult").textContent = moved + (r?.failed || !r ? `Not moved: ${r?.error || "the extension didn't answer"}.` : "");
+  $("moves").hidden = false;
+  refreshStatus();
+});
 $("grant").addEventListener("click", async () => {
   try {
     await ext.permissions.request(ALL_SITES);

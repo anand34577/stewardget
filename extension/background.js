@@ -21,6 +21,8 @@ const DEFAULTS = {
   // The "Download" button over videos (content.js), and sites where it stays away.
   videoButton: true,
   videoButtonSkipSites: "",
+  // Say so when a download stays in the browser because Downweave didn't answer.
+  notifyKept: true,
 };
 
 /** Links Alt+clicked in a page (see content.js), kept in the browser for a few seconds. */
@@ -118,6 +120,8 @@ async function cookieHeader(url, storeId) {
 
 /** Most links "Download all links" sends at once. */
 const MAX_LINKS = 1500;
+/** Endings that are pages, not files. */
+const PAGE_EXTENSIONS = new Set(["html", "htm", "xhtml", "php", "asp", "aspx", "jsp", "cgi"]);
 
 /** Why the last request to Downweave failed, in words for the popup. */
 let lastFailure = "Downweave did not answer";
@@ -165,13 +169,22 @@ async function sendToDownweave({ url, fallbackUrl, fileName, size, referrer, sto
       // only busy would leave it with both.
       signal: AbortSignal.timeout(12000),
     });
+  // No connection at all: the app may be restarting or busy with a burst of
+  // downloads, so ask again. Once is enough when it wasn't there before either.
+  const pauses = reachable ? [300, 900, 1800] : [500];
+  const persistent = async () => {
+    for (const pause of pauses) {
+      try {
+        return await send();
+      } catch (e) {
+        if (e?.name === "TimeoutError") throw e;
+        await new Promise((done) => setTimeout(done, pause));
+      }
+    }
+    return send();
+  };
   try {
-    // No connection at all: the app may just be restarting, so ask once more.
-    const r = await send().catch(async (e) => {
-      if (e?.name === "TimeoutError") throw e;
-      await new Promise((done) => setTimeout(done, 700));
-      return send();
-    });
+    const r = await persistent();
     showReachable(true);
     if (!r.ok) {
       lastFailure = describeFailure(r.status);
@@ -189,7 +202,7 @@ async function sendToDownweave({ url, fallbackUrl, fileName, size, referrer, sto
 /** Marks the toolbar button while the app can't be reached: downloads stay in the browser until then. */
 function showReachable(yes) {
   ext.action.setTitle({ title: yes ? "Downweave" : "Downweave isn't running: downloads stay in the browser" });
-  ext.action.setBadgeBackgroundColor({ color: yes ? "#0f7c70" : "#b45309" });
+  ext.action.setBadgeBackgroundColor({ color: yes ? "#2f6bdb" : "#b45309" });
   reachable = yes;
   ext.action.setBadgeText({ text: yes ? "" : "off" });
 }
@@ -252,20 +265,32 @@ async function videoDownload(token, index) {
 
 /**
  * Sends every link of a tab to Downweave, which shows them in a list to pick from.
- * Resolves to the number of links sent, 0 when there were none, or null when
+ * Resolves to `{ sent, total }` (at most MAX_LINKS are sent), or null when
  * the page can't be read (browser pages, the web store) or Downweave is unreachable.
+ * With `selection`, only the links in the selected part of that frame are sent.
  */
-async function sendAllLinks(tab) {
+async function sendAllLinks(tab, selection = null) {
   if (!tab?.id) return null;
   let links;
   try {
-    const [frame] = await ext.scripting.executeScript({ target: { tabId: tab.id }, func: collectLinks });
+    const [frame] = await ext.scripting.executeScript({
+      target: selection ? { tabId: tab.id, frameIds: [selection.frameId] } : { tabId: tab.id },
+      func: collectLinks,
+      args: [Boolean(selection)],
+    });
     links = frame?.result ?? [];
   } catch {
     return null;
   }
-  links = links.slice(0, MAX_LINKS);
-  if (!links.length) return 0;
+  const total = links.length;
+  // Files before pages, so that a long page loses only links that are rarely wanted.
+  const isFile = (url) => {
+    const ext = extensionOf(new URL(url).pathname);
+    return ext !== "" && !PAGE_EXTENSIONS.has(ext);
+  };
+  const files = links.filter(isFile);
+  links = [...files, ...links.filter((url) => !isFile(url))].slice(0, MAX_LINKS);
+  if (!links.length) return { sent: 0, total: 0 };
   const s = await settings();
   // One cookie lookup per site, not per link.
   const cookies = new Map();
@@ -287,14 +312,14 @@ async function sendAllLinks(tab) {
       body: JSON.stringify({ items }),
       signal: AbortSignal.timeout(15000),
     });
-    return r.ok ? items.length : null;
+    return r.ok ? { sent: items.length, total } : null;
   } catch {
     return null;
   }
 }
 
 /** Runs in the page: its http(s) links and media sources, without duplicates. */
-function collectLinks() {
+function collectLinks(selected) {
   const page = location.href.split("#")[0];
   const seen = new Set();
   const out = [];
@@ -313,6 +338,14 @@ function collectLinks() {
     seen.add(href);
     out.push(href);
   };
+  if (selected) {
+    const selection = getSelection();
+    for (const a of document.querySelectorAll("a[href]")) if (selection.containsNode(a, true)) add(a.getAttribute("href"));
+    // Addresses written as plain text, without the punctuation around them.
+    const text = selection.toString();
+    for (const m of text.match(/https?:\/\/[^\s<>"']+/gi) ?? []) add(m.replace(/[),.;:!?\]]+$/, ""));
+    return out;
+  }
   document.querySelectorAll("a[href], area[href]").forEach((a) => add(a.getAttribute("href")));
   document.querySelectorAll("img[src], video[src], audio[src], source[src]").forEach((m) => add(m.getAttribute("src")));
   return out;
@@ -466,7 +499,7 @@ ext.webRequest.onHeadersReceived.addListener(
 
 function showMediaCount(tabId) {
   const n = media.get(tabId)?.size ?? 0;
-  ext.action.setBadgeBackgroundColor({ color: "#0f7c70", tabId }).catch?.(() => {});
+  ext.action.setBadgeBackgroundColor({ color: "#2f6bdb", tabId }).catch?.(() => {});
   ext.action.setBadgeText({ text: n ? String(n) : "", tabId }).catch?.(() => {});
 }
 
@@ -526,6 +559,7 @@ async function handOver(item) {
   } else {
     setBadge("!");
     note(false, `${lastFailure}; the browser kept ${shortName(item)}`);
+    remember(item.id, lastFailure);
   }
   return Boolean(result);
 }
@@ -543,18 +577,171 @@ async function dropBrowserCopy(id) {
   }
 }
 
+// ---- Downloads that stayed in the browser ---------------------------------------
+
+/** Most downloads whose reason is kept. */
+const MAX_KEPT = 50;
+/** Changes to the list, one after another: several downloads often start together. */
+let keptQueue = Promise.resolve();
+
+/** Notes why a download stayed in the browser, for the popup. `final`: it can't be moved either. */
+function remember(id, reason, final = false) {
+  if (!session) return;
+  keptQueue = keptQueue
+    .then(async () => {
+      const { kept = {} } = await session.get("kept");
+      kept[id] = { reason, final };
+      const ids = Object.keys(kept).sort((a, b) => a - b);
+      for (const old of ids.slice(0, -MAX_KEPT)) delete kept[old];
+      await session.set({ kept });
+    })
+    .catch(() => {});
+}
+
+/** Unfinished downloads of the browser, newest first, for the popup. */
+async function browserDownloads() {
+  const items = await ext.downloads.search({ orderBy: ["-startTime"], limit: 60 });
+  await keptQueue;
+  const kept = session ? ((await session.get("kept").catch(() => ({}))).kept ?? {}) : {};
+  return items
+    .filter((d) => d.state !== "complete" && d.error !== "USER_CANCELED" && !d.incognito)
+    .slice(0, 12)
+    .map((d) => {
+      const url = d.finalUrl || d.url;
+      const why = kept[d.id];
+      const linkless = !/^https?:/i.test(url);
+      return {
+        id: d.id,
+        name: shortName(d),
+        host: hostOf(url),
+        received: d.bytesReceived,
+        total: d.totalBytes > 0 ? d.totalBytes : 0,
+        stopped: d.state === "interrupted",
+        reason: linkless ? "The page made this file itself, so there is no link to move" : (why?.reason ?? ""),
+        movable: !linkless && !why?.final,
+      };
+    });
+}
+
+/**
+ * Moves a download the browser already started to Downweave. The browser's
+ * copy waits meanwhile and goes on when Downweave can't take it.
+ * Resolves to `{ ok, error }`.
+ */
+async function transfer(id) {
+  const [item] = await ext.downloads.search({ id });
+  if (!item) return { ok: false, error: "The browser no longer has this download" };
+  if (item.state === "complete") return { ok: false, error: "The browser has already finished it" };
+  if (!/^https?:/i.test(item.finalUrl || item.url)) return { ok: false, error: "This file has no link to move" };
+  handled.add(id);
+  const running = item.state === "in_progress" && !item.paused;
+  if (running) await ext.downloads.pause(id).catch(() => {});
+  if (await handOver(item)) {
+    await dropBrowserCopy(id);
+    return { ok: true };
+  }
+  if (running) await ext.downloads.resume(id).catch(() => {});
+  return { ok: false, error: lastFailure };
+}
+
+/** Moves every download that can be moved. Resolves to `{ moved, failed, error }`. */
+async function transferAll() {
+  const out = { moved: 0, failed: 0, error: "" };
+  for (const d of (await browserDownloads()).filter((d) => d.movable)) {
+    const r = await transfer(d.id).catch(() => ({ ok: false, error: "The browser didn't allow it" }));
+    if (r.ok) out.moved++;
+    else {
+      out.failed++;
+      out.error = r.error;
+      if (!reachable) break; // the others would only wait for nothing
+    }
+  }
+  return out;
+}
+
+/**
+ * Starts the app with its `downweave:` address, which the installers register.
+ * The browser asks the user first. Resolves to whether Downweave answers.
+ */
+async function startDownweave() {
+  if ((await ping()).ok) return true;
+  const tab = await ext.tabs.create({ url: "downweave:start" }).catch(() => null);
+  if (!tab) return false;
+  let ok = false;
+  for (let i = 0; i < 25 && !ok; i++) {
+    await new Promise((done) => setTimeout(done, 1000));
+    ok = (await ping()).ok;
+  }
+  // Only the empty tab opened above; not one the user has gone on with.
+  const now = await ext.tabs.get(tab.id).catch(() => null);
+  if (now && !/^https?:/i.test(now.url || "")) await ext.tabs.remove(tab.id).catch(() => {});
+  return ok;
+}
+
+const KEPT_NOTE = "downweave-kept-";
+
+/** Tells the user that the browser is downloading, with a way to change that. */
+async function notifyKept(item) {
+  if (!ext.notifications || !(await settings()).notifyKept) return;
+  const [now] = await ext.downloads.search({ id: item.id }).catch(() => []);
+  if (now?.state !== "in_progress") return; // finished already: nothing to move
+  const options = {
+    type: "basic",
+    iconUrl: ext.runtime.getURL("icons/icon128.png"),
+    title: "The browser is downloading this file",
+    message: `${shortName(now)}\n${lastFailure}.`,
+  };
+  // Firefox has no buttons on notifications; a click on it does the same.
+  if (BROWSER !== "Firefox") options.buttons = [{ title: "Move to Downweave" }];
+  await ext.notifications.create(KEPT_NOTE + item.id, options);
+}
+
+async function moveFromNotification(noteId) {
+  if (!noteId.startsWith(KEPT_NOTE)) return;
+  ext.notifications.clear(noteId);
+  await startDownweave();
+  const r = await transfer(Number(noteId.slice(KEPT_NOTE.length)));
+  if (r.ok) return;
+  await ext.notifications.create({
+    type: "basic",
+    iconUrl: ext.runtime.getURL("icons/icon128.png"),
+    title: "Couldn't move the download",
+    message: `${r.error}. Open Downweave, then use its button in the toolbar to move the download.`,
+  });
+}
+ext.notifications?.onClicked.addListener(moveFromNotification);
+ext.notifications?.onButtonClicked?.addListener(moveFromNotification);
+
 /** Whether this download should go to Downweave at all. */
 async function wanted(item) {
   if (handled.has(item.id)) return false;
   const s = await settings();
   if (item.state !== "in_progress") return false;
-  const why = keepReason(item, s) || (wasPosted(item.finalUrl || item.url) && "it answers a form, which can't be repeated");
+  const form = wasPosted(item.finalUrl || item.url);
+  const why = keepReason(item, s) || (form && "it answers a form, which can't be repeated");
   if (why) {
+    handled.add(item.id);
+    remember(item.id, why[0].toUpperCase() + why.slice(1), form);
     note(true, `Kept ${shortName(item)} in the browser: ${why}`);
     return false;
   }
   handled.add(item.id);
   return true;
+}
+
+/** Holds a running download while Downweave is asked, and drops the browser's copy when it says yes. */
+async function holdAndHandOver(item) {
+  if (!(await wanted(item))) return;
+  await ext.downloads.pause(item.id).catch(() => {}); // already finished or not pausable
+  // A tiny file can finish before the pause lands; then the browser already has it.
+  const [now] = await ext.downloads.search({ id: item.id }).catch(() => []);
+  if (now && now.state !== "in_progress") return;
+  if (await handOver(now ?? item)) {
+    await dropBrowserCopy(item.id);
+  } else {
+    await ext.downloads.resume(item.id).catch(() => {});
+    notifyKept(item).catch(() => {});
+  }
 }
 
 if (ext.downloads.onDeterminingFilename) {
@@ -563,7 +750,9 @@ if (ext.downloads.onDeterminingFilename) {
   // wake up. (Reacting in `onCreated` raced with both, so the browser's own
   // dialog appeared some of the time.) The item also carries the name the
   // browser settled on, from `Content-Disposition`, instead of an empty one.
+  const announced = new Set();
   ext.downloads.onDeterminingFilename.addListener((item, suggest) => {
+    announced.add(item.id);
     const proceed = () => {
       try {
         suggest();
@@ -578,40 +767,33 @@ if (ext.downloads.onDeterminingFilename) {
         await dropBrowserCopy(item.id);
       } else {
         proceed(); // Downweave could not take it: the browser carries on, nothing is lost.
+        notifyKept(item).catch(() => {});
       }
     })().catch(proceed);
     return true; // answering asynchronously
   });
+
+  // The browser doesn't ask about every download: not when the name is already
+  // fixed, and some Chromium browsers leave it out now and then. Those are
+  // taken over a moment later. "Save page as" also counts as a download, and
+  // what another extension saves is its own business: both stay.
+  const NET_MS = 300;
+  const PAGE_TYPES = ["text/html", "application/xhtml+xml", "multipart/related", "message/rfc822"];
+  ext.downloads.onCreated.addListener((item) => {
+    if (item.state !== "in_progress" || item.byExtensionId) return;
+    setTimeout(async () => {
+      if (announced.has(item.id) || handled.has(item.id)) return;
+      const [now] = await ext.downloads.search({ id: item.id }).catch(() => []);
+      if (now?.state === "in_progress" && !PAGE_TYPES.includes(now.mime)) await holdAndHandOver(now);
+    }, NET_MS);
+  });
 } else {
   // Firefox has no such event: hold the download while Downweave is asked.
-  ext.downloads.onCreated.addListener(async (item) => {
-    if (!(await wanted(item))) return;
-    try {
-      await ext.downloads.pause(item.id);
-    } catch {
-      /* already finished or not pausable */
-    }
-    // A tiny file can finish before the pause lands; then the browser already has it.
-    try {
-      const [now] = await ext.downloads.search({ id: item.id });
-      if (now && now.state !== "in_progress") return;
-    } catch {
-      /* keep going */
-    }
-    if (await handOver(item)) {
-      await dropBrowserCopy(item.id);
-    } else {
-      try {
-        await ext.downloads.resume(item.id);
-      } catch {
-        /* ignore */
-      }
-    }
-  });
+  ext.downloads.onCreated.addListener(holdAndHandOver);
 }
 
 function setBadge(text) {
-  ext.action.setBadgeBackgroundColor({ color: "#0f7c70" });
+  ext.action.setBadgeBackgroundColor({ color: "#2f6bdb" });
   ext.action.setBadgeText({ text });
   setTimeout(() => showReachable(reachable), 2500);
 }
@@ -628,6 +810,17 @@ function setup() {
       title: "Download all links with Downweave…",
       contexts: ["page"],
     });
+    ext.contextMenus.create({
+      id: "downweave-selection",
+      title: "Download selected links with Downweave…",
+      contexts: ["selection"],
+    });
+    // On the toolbar button.
+    ext.contextMenus.create({
+      id: "downweave-move",
+      title: "Move browser downloads to Downweave",
+      contexts: ["action"],
+    });
   });
   // A ping every minute lets Downweave show "Connected" in its settings.
   ext.alarms.create("downweave-ping", { periodInMinutes: 1 });
@@ -640,9 +833,15 @@ ext.alarms.onAlarm.addListener((alarm) => {
 });
 
 ext.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId === "downweave-all") {
-    const sent = await sendAllLinks(tab);
-    setBadge(sent ? "✓" : sent === 0 ? "0" : "!");
+  if (info.menuItemId === "downweave-move") {
+    const r = await transferAll();
+    setBadge(r.failed ? "!" : String(r.moved));
+    return;
+  }
+  if (info.menuItemId === "downweave-all" || info.menuItemId === "downweave-selection") {
+    const selection = info.menuItemId === "downweave-selection";
+    const sent = await sendAllLinks(tab, selection ? { frameId: info.frameId ?? 0 } : null);
+    setBadge(sent?.sent ? "✓" : sent ? "0" : "!");
     return;
   }
   const url = info.linkUrl || info.srcUrl;
@@ -715,11 +914,29 @@ ext.runtime.onMessage.addListener((msg, sender, reply) => {
     });
     return true;
   }
+  // Only the extension's own popup may see or move the browser's downloads.
+  const own = sender.url?.startsWith(ext.runtime.getURL(""));
+  if (msg?.type === "browser-downloads" && own) {
+    browserDownloads().then(
+      (list) => reply({ list }),
+      () => reply({ list: [] }),
+    );
+    return true;
+  }
+  if (msg?.type === "start" && own) {
+    startDownweave().then((ok) => reply({ ok }));
+    return true;
+  }
+  if (msg?.type === "move" && own) {
+    const work = Number.isInteger(msg.id) ? transfer(msg.id) : transferAll();
+    work.then(reply, () => reply({ ok: false, error: "The browser didn't allow it" }));
+    return true;
+  }
   if (msg?.type === "all-links") {
     ext.tabs
       .query({ active: true, currentWindow: true })
       .then(([tab]) => sendAllLinks(tab))
-      .then((sent) => reply({ sent }));
+      .then((r) => reply(r ?? {}));
     return true;
   }
   return false;

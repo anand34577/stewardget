@@ -5,10 +5,11 @@ use std::cmp::Ordering;
 
 use downweave_core::util::{format_bytes, format_duration, format_speed, format_timestamp};
 use downweave_core::{DownloadId, DownloadView, Status};
-use egui::{Align2, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::app::{DownweaveApp, DraggedDownloads, ListFilter, menu_item};
 use crate::icons::{self, Icon};
+use crate::lang::{RichText, Say, Tip};
 use crate::theme::Palette;
 use crate::widgets::{self, ButtonKind};
 
@@ -213,14 +214,14 @@ impl DownweaveApp {
         let title_w = {
             let painter = ui.painter();
             let left = strip.left() + CARD_X + 4.0;
-            let t = painter.text(
+            let t = painter.say(
                 egui::pos2(left, strip.center().y - 10.0),
                 Align2::LEFT_CENTER,
                 title,
                 FontId::new(crate::theme::size::XL + 2.0, crate::theme::semi()),
                 p.text,
             );
-            let s = painter.text(
+            let s = painter.say(
                 egui::pos2(left, strip.center().y + 14.0),
                 Align2::LEFT_CENTER,
                 summary,
@@ -258,13 +259,21 @@ impl DownweaveApp {
             let retryable: Vec<DownloadId> = rows
                 .iter()
                 .map(|&i| &self.snap.downloads[i])
-                .filter(|d| matches!(problem_of(d), Some(Problem::Other | Problem::DiskFull)))
+                .filter(|d| {
+                    matches!(
+                        problem_of(d),
+                        Some(Problem::Other | Problem::DiskFull | Problem::Site | Problem::Offline | Problem::Folder)
+                    )
+                })
                 .map(|d| d.id)
                 .collect();
             if !retryable.is_empty() {
                 ui.horizontal(|ui| {
                     ui.add_space(PAD_X);
-                    let label = format!("Retry {} that can be retried", retryable.len());
+                    let label = match retryable.len() {
+                        n if n == rows.len() => "Retry all".to_owned(),
+                        n => format!("Retry the {n} that may work now"),
+                    };
                     if widgets::button(ui, ButtonKind::Tool, Some(Icon::Retry), &label, true, &p).clicked() {
                         for id in retryable {
                             let r = self.engine.resume(id);
@@ -470,14 +479,14 @@ impl DownweaveApp {
         let shown = widgets::display_name(&d.file_name, &d.url);
         let name = widgets::fit_name(&painter, &shown, &name_font, room);
         if name != shown && response.hovered() {
-            response.clone().on_hover_text(&shown);
+            response.clone().tip(&shown);
         }
         if compact {
-            painter.text(name_rect.left_center(), Align2::LEFT_CENTER, name, name_font, p.text);
+            painter.say(name_rect.left_center(), Align2::LEFT_CENTER, name, name_font, p.text);
         } else {
             // Name, and below it what kind of file it is and where it comes from.
             let c = name_rect.left_center();
-            painter.text(c - vec2(0.0, 8.0), Align2::LEFT_CENTER, name, name_font, p.text);
+            painter.say(c - vec2(0.0, 8.0), Align2::LEFT_CENTER, name, name_font, p.text);
             let host = crate::capture::host_of(&d.url);
             let mut sub = self.cfg.category_label(d.category);
             if !host.is_empty() {
@@ -486,7 +495,7 @@ impl DownweaveApp {
             let small = FontId::proportional(12.0);
             // A failed download says why right under its name, so the user needn't open it.
             let (sub, sub_color) = match (d.status, d.error.as_ref()) {
-                (Status::Failed, Some(e)) => (crate::app::capitalize(e), p.red),
+                (Status::Failed, Some(e)) => (plain_error(e), p.red),
                 _ => (sub, p.text_dim),
             };
             // A failure with nothing transferred has empty columns after its name; the reason may use them.
@@ -500,7 +509,7 @@ impl DownweaveApp {
                     - 12.0;
             }
             let sub = widgets::fit_text(&painter, &sub, &small, sub_room);
-            painter.text(c + vec2(0.0, 10.0), Align2::LEFT_CENTER, sub, small, sub_color);
+            painter.say(c + vec2(0.0, 10.0), Align2::LEFT_CENTER, sub, small, sub_color);
         }
         x += name_w;
 
@@ -517,7 +526,7 @@ impl DownweaveApp {
                         None if d.downloaded > 0 => format_bytes(d.downloaded),
                         None => String::new(),
                     };
-                    painter.text(right, Align2::RIGHT_CENTER, text, small, p.text_dim);
+                    painter.say(right, Align2::RIGHT_CENTER, text, small, p.text_dim);
                 }
                 SortKey::Progress if untouched => {}
                 SortKey::Progress => {
@@ -526,7 +535,7 @@ impl DownweaveApp {
                     widgets::paint_progress(ui, bar, d, false, &p);
                     // A finished download says so in its status; the column stays quiet.
                     if let Some(f) = d.fraction().filter(|_| d.status != Status::Completed) {
-                        painter.text(
+                        painter.say(
                             cell.right_center() - vec2(8.0, 0.0),
                             Align2::RIGHT_CENTER,
                             format!("{:.1}%", (f * 1000.0).floor() / 10.0),
@@ -537,21 +546,21 @@ impl DownweaveApp {
                 }
                 SortKey::Speed => {
                     if d.status == Status::Downloading {
-                        painter.text(right, Align2::RIGHT_CENTER, format_speed(d.speed), small, p.text);
+                        painter.say(right, Align2::RIGHT_CENTER, format_speed(d.speed), small, p.text);
                     }
                 }
                 SortKey::Eta => {
                     if let Some(eta) = d.eta {
-                        painter.text(right, Align2::RIGHT_CENTER, format_duration(eta), small, p.text_dim);
+                        painter.say(right, Align2::RIGHT_CENTER, format_duration(eta), small, p.text_dim);
                     }
                 }
                 SortKey::Status => {
-                    let (label, color) = status_label(d, &p);
+                    let (label, color) = self.status_of(d);
                     widgets::paint_status(&painter, cell.left_center(), &label, color, cell.width() - 10.0, &p);
                 }
                 SortKey::Added => {
                     let now = downweave_core::util::now_unix();
-                    painter.text(
+                    painter.say(
                         cell.left_center(),
                         Align2::LEFT_CENTER,
                         downweave_core::util::format_relative(d.added_at, now),
@@ -559,7 +568,7 @@ impl DownweaveApp {
                         p.text_dim,
                     );
                     if response.hovered() && ui.rect_contains_pointer(cell) {
-                        response.clone().on_hover_text(format_timestamp(d.added_at));
+                        response.clone().tip(format_timestamp(d.added_at));
                     }
                 }
                 SortKey::Name | SortKey::Queue => {}
@@ -567,6 +576,13 @@ impl DownweaveApp {
             x += col.width;
         }
 
+        if response.hovered()
+            && d.status == Status::Failed
+            && let Some(error) = &d.error
+        {
+            let hint = problem_hint(problem_of(d).unwrap_or(Problem::Other), error);
+            response.clone().tip(format!("{shown}\n{}\n{hint}", plain_error(error)).trim_end().to_owned());
+        }
         self.row_interaction(ui, &response, order, index, d, selected);
     }
 
@@ -618,7 +634,7 @@ impl DownweaveApp {
         let p = self.palette;
         let mut cards = self.cfg.card_view;
         let r = widgets::segmented(ui, &mut cards, &[(false, "List"), (true, "Cards")], &p)
-            .on_hover_text("A sortable list with columns, or cards with live figures");
+            .tip("A sortable list with columns, or cards with live figures");
         if r.changed() || cards != self.cfg.card_view {
             let mut config = self.engine.config();
             config.card_view = cards;
@@ -757,7 +773,7 @@ impl DownweaveApp {
                     .selected_text(RichText::new(current).size(12.0))
                     .show_ui(ui, |ui| {
                         for (k, t) in KEYS {
-                            ui.selectable_value(&mut chosen, k, t);
+                            ui.selectable_value(&mut chosen, k, crate::lang::own(t));
                         }
                     });
                 if chosen != self.table.sort {
@@ -818,16 +834,16 @@ impl DownweaveApp {
         let top = card.top() + if done { 4.0 } else { 0.0 };
 
         // Line 1: name and status.
-        let (label, color) = status_label(d, &p);
+        let (label, color) = self.status_of(d);
         let pill_w = widgets::status_width(&painter, &label).min((x1 - x0) * 0.45);
         widgets::paint_status(&painter, pos2(x1 - pill_w, top + 19.0), &label, color, pill_w, &p);
         let name_font = FontId::new(crate::theme::size::MD + 0.5, crate::theme::semi());
         let shown = widgets::display_name(&d.file_name, &d.url);
         let name = widgets::fit_text(&painter, &shown, &name_font, x1 - pill_w - 12.0 - x0);
         if name != shown && response.hovered() {
-            response.clone().on_hover_text(&shown);
+            response.clone().tip(&shown);
         }
-        painter.text(pos2(x0, top + 19.0), Align2::LEFT_CENTER, name, name_font, p.text);
+        painter.say(pos2(x0, top + 19.0), Align2::LEFT_CENTER, name, name_font, p.text);
 
         // Line 2: where it comes from.
         let host = crate::capture::host_of(&d.url);
@@ -842,7 +858,7 @@ impl DownweaveApp {
         }
         let meta_font = FontId::proportional(crate::theme::size::SM);
         let meta = widgets::fit_text(&painter, &meta.join("  \u{00b7}  "), &meta_font, x1 - x0);
-        painter.text(pos2(x0, top + 37.0), Align2::LEFT_CENTER, meta, meta_font, p.text_dim);
+        painter.say(pos2(x0, top + 37.0), Align2::LEFT_CENTER, meta, meta_font, p.text_dim);
 
         // Line 3: progress.
         if !done {
@@ -867,7 +883,7 @@ impl DownweaveApp {
             Some(pct) if d.status != Status::Completed => format!("{amount}  \u{00b7}  {pct}"),
             _ => amount,
         };
-        let lg = painter.text(pos2(x0, figures_y), Align2::LEFT_CENTER, left_text, small.clone(), p.text_dim);
+        let lg = painter.say(pos2(x0, figures_y), Align2::LEFT_CENTER, left_text, small.clone(), p.text_dim);
         let right_text = match d.status {
             Status::Downloading => {
                 let mut parts = vec![format_speed(d.speed)];
@@ -891,12 +907,12 @@ impl DownweaveApp {
                     small,
                 )
             }),
-            Status::Failed => d.error.as_ref().map(|e| (crate::app::capitalize(e), p.red, small)),
+            Status::Failed => d.error.as_ref().map(|e| (plain_error(e), p.red, small)),
             _ => None,
         };
         if let Some((text, color, font)) = right_text {
             let text = widgets::fit_text(&painter, &text, &font, x1 - lg.right() - 16.0);
-            painter.text(pos2(x1, figures_y), Align2::RIGHT_CENTER, text, font, color);
+            painter.say(pos2(x1, figures_y), Align2::RIGHT_CENTER, text, font, color);
         }
 
         // Actions: the main one first, filled; then the folder and a menu.
@@ -933,8 +949,7 @@ impl DownweaveApp {
                 }
             } else if d.status.can_pause() {
                 if widgets::row_button(ui, Icon::Pause, "Pause", false, &p).clicked() {
-                    let r = self.engine.pause(d.id);
-                    self.report(r);
+                    self.pause_one(d);
                 }
             } else if d.status.can_resume() && problem_of(d) != Some(Problem::Changed) {
                 // A changed file needs a decision; the details pane offers it.
@@ -997,6 +1012,20 @@ impl DownweaveApp {
             ui.close();
         }
         if !many {
+            if DownweaveApp::can_play(d) && menu_item(ui, &p, Icon::Video, "Play while it downloads", true) {
+                self.play_now(d);
+                ui.close();
+            }
+            let zip = crate::extras::is_zip(&d.file_name);
+            if zip && d.status != Status::Completed && menu_item(ui, &p, Icon::Archive, "Look inside the ZIP…", true)
+            {
+                self.open_zip(d.url.clone(), d.options.clone());
+                ui.close();
+            }
+            if d.status == Status::Completed && exists && menu_item(ui, &p, Icon::Checks, "Check and repair…", true) {
+                self.open_repair(Some(d));
+                ui.close();
+            }
             if d.status != Status::Completed && menu_item(ui, &p, Icon::Link, "Refresh link…", true) {
                 self.open_refresh(d);
                 ui.close();
@@ -1004,6 +1033,13 @@ impl DownweaveApp {
             if d.status != Status::Completed && menu_item(ui, &p, Icon::Eye, "Progress window", true) {
                 self.open_progress(d.id);
                 ui.close();
+            }
+            if d.status != Status::Completed {
+                let icon = if self.opens_when_done(d.id) { Icon::Check } else { Icon::External };
+                if menu_item(ui, &p, icon, DownweaveApp::open_done_label(d), true) {
+                    self.toggle_open_done(d.id);
+                    ui.close();
+                }
             }
             if menu_item(ui, &p, Icon::Copy, "Copy link", true) {
                 ui.ctx().copy_text(d.url.clone());
@@ -1014,8 +1050,34 @@ impl DownweaveApp {
                 ui.close();
             }
             ui.separator();
-            // Queue order only matters until the download is done.
-            let pending = d.status != Status::Completed;
+        }
+        self.share_menu(ui, d);
+        self.move_to_queue_menu(ui, d);
+        if !many && menu_item(ui, &p, Icon::Sliders, "Properties…  F2", true) {
+            self.open_properties(d);
+            ui.close();
+        }
+        ui.separator();
+        if menu_item(ui, &p, Icon::Close, "Remove from list  Del", true) {
+            self.remove_selected(false);
+            ui.close();
+        }
+        if menu_item(ui, &p, Icon::Trash, "Remove and delete files", true) {
+            self.remove_selected(true);
+            ui.close();
+        }
+    }
+
+    /// "Queue" submenu: another place in its queue, or another queue for the selection.
+    fn move_to_queue_menu(&mut self, ui: &mut Ui, d: &DownloadView) {
+        let p = self.palette;
+        let ids: Vec<_> =
+            if self.selection.contains(&d.id) { self.selection.iter().copied().collect() } else { vec![d.id] };
+        let config = self.engine.config();
+        ui.menu_button(crate::lang::own("        Queue"), |ui| {
+            ui.set_min_width(200.0);
+            // The order only matters until the download is done.
+            let pending = ids.len() == 1 && d.status != Status::Completed;
             if pending && menu_item(ui, &p, Icon::ArrowUp, "Move up in queue", true) {
                 let r = self.engine.reorder(d.id, -1);
                 self.report(r);
@@ -1036,34 +1098,12 @@ impl DownweaveApp {
                 self.report(r);
                 ui.close();
             }
-        }
-        self.move_to_queue_menu(ui, d);
-        if !many && menu_item(ui, &p, Icon::Sliders, "Properties…  F2", true) {
-            self.open_properties(d);
-            ui.close();
-        }
-        ui.separator();
-        if menu_item(ui, &p, Icon::Close, "Remove from list  Del", true) {
-            self.remove_selected(false);
-            ui.close();
-        }
-        if menu_item(ui, &p, Icon::Trash, "Remove and delete files", true) {
-            self.remove_selected(true);
-            ui.close();
-        }
-    }
-
-    /// "Move to queue" submenu for the selection.
-    fn move_to_queue_menu(&mut self, ui: &mut Ui, d: &DownloadView) {
-        let p = self.palette;
-        let ids: Vec<_> =
-            if self.selection.contains(&d.id) { self.selection.iter().copied().collect() } else { vec![d.id] };
-        let config = self.engine.config();
-        ui.menu_button("        Move to queue", |ui| {
-            ui.set_min_width(200.0);
+            if pending {
+                ui.separator();
+            }
             for q in &config.queues {
                 let here = ids.iter().all(|id| self.snap.downloads.iter().any(|v| v.id == *id && v.queue == q.id));
-                if ui.selectable_label(here, &q.name).clicked() {
+                if ui.selectable_label(here, crate::lang::own(&q.name)).clicked() {
                     let r = self.engine.set_queue(&ids, q.id);
                     self.report(r);
                     ui.close();
@@ -1092,7 +1132,7 @@ impl DownweaveApp {
                 (format!("No downloads match “{}”", self.search.trim()), "Check the spelling, or search by site or file type.")
             } else if matches!(self.filter, ListFilter::Queue(_)) {
                 ("This queue is empty".to_owned(),
-                    "Drag downloads onto it in the sidebar, choose Move to queue in their menu, or pick it when you add a download.",
+                    "Drag downloads onto it in the sidebar, choose Queue in their menu, or pick it when you add a download.",
                 )
             } else if let ListFilter::Category(c) = self.filter {
                 (
@@ -1104,7 +1144,7 @@ impl DownweaveApp {
             } else if self.filter == ListFilter::Completed {
                 ("Nothing finished yet".to_owned(), "Finished downloads stay here until you clear them. History keeps a permanent log.")
             } else if self.filter == ListFilter::Active {
-                ("Nothing is downloading".to_owned(), "Queued and paused downloads are under Waiting.")
+                ("Nothing is downloading".to_owned(), "Downloads that are paused or wait for their turn are under Not running.")
             } else {
                 ("Nothing here".to_owned(), "Downloads in this view will appear here.")
             };
@@ -1252,14 +1292,20 @@ pub fn status_label(d: &DownloadView, p: &Palette) -> (String, Color32) {
         Status::Downloading if d.connections > 0 => format!("Downloading \u{00d7}{}", d.connections),
         Status::Completed if !file_exists(&d.path) => return ("File missing".into(), p.yellow),
         Status::Failed => match problem_of(d) {
-            Some(Problem::Expired) => "Link expired?".into(),
+            Some(Problem::Expired) => "Link expired".into(),
             Some(Problem::NotFound) => "Not found".into(),
             Some(Problem::Denied) => "Access denied".into(),
             Some(Problem::Changed | Problem::SizeChanged) => "File changed".into(),
-            Some(Problem::DiskFull) => "Disk full".into(),
-            Some(Problem::NoResume) => "Can't resume".into(),
-            Some(Problem::Checksum) => "Checksum failed".into(),
+            Some(Problem::DiskFull) => "Drive full".into(),
+            Some(Problem::NoResume) => "Can't continue".into(),
+            Some(Problem::Checksum) => "Damaged file".into(),
             Some(Problem::WebPage) => "Sign-in needed".into(),
+            Some(Problem::Certificate) => "Not secure".into(),
+            Some(Problem::Site) => "Site problem".into(),
+            Some(Problem::Offline) => "No connection".into(),
+            Some(Problem::Folder) => "Can't save".into(),
+            Some(Problem::BadLink) => "Bad link".into(),
+            Some(Problem::Empty) => "Empty file".into(),
             _ => "Failed".into(),
         },
         s => s.label().into(),
@@ -1279,11 +1325,23 @@ pub enum Problem {
     /// Same size, different validators: resume anyway or start over.
     Changed,
     SizeChanged,
+    /// The site has a file of zero bytes; the user can accept it.
+    Empty,
     NoResume,
     DiskFull,
     Checksum,
     /// A login or error page came instead of the file.
     WebPage,
+    /// The site can't prove who it is.
+    Certificate,
+    /// The site itself is broken or overloaded; trying later can help.
+    Site,
+    /// No answer at all: no internet, or the site is down.
+    Offline,
+    /// The folder is missing, protected or its drive is gone.
+    Folder,
+    /// The link itself can't work.
+    BadLink,
     Other,
 }
 
@@ -1299,44 +1357,119 @@ pub fn problem_of(d: &DownloadView) -> Option<Problem> {
     })
 }
 
+/// The number in "(os error 5)" or "HTTP 404", whichever `before` announces.
+fn code_after(error: &str, before: &str) -> Option<u32> {
+    let rest = &error[error.find(before)? + before.len()..];
+    let digits = rest.trim_start().split(|c: char| !c.is_ascii_digit()).next()?;
+    digits.parse().ok()
+}
+
+/// What went wrong in everyday words. The engine's own message, with its codes,
+/// stays available under "Technical details".
+pub fn plain_error(error: &str) -> String {
+    let lower = error.to_ascii_lowercase();
+    let has = |t: &str| lower.contains(t);
+    let text = if has("web page instead of the file") {
+        "The site sent a web page instead of the file"
+    } else if has("offers an empty file") {
+        "The file on the site is empty"
+    } else if has("remote file changed") {
+        "The file on the site has changed since you started"
+    } else if has("different file size") {
+        "The file on the site has a different size now"
+    } else if has("no longer supports resuming") || has("ignored the byte-range") {
+        "The site doesn't let this download continue where it stopped"
+    } else if has("disk space") {
+        "The drive is full"
+    } else if has("does not match expected size") {
+        "The file arrived incomplete"
+    } else if has("checksum mismatch") {
+        "The file doesn't match its checksum, so it may be damaged"
+    } else if has("security certificate") {
+        "The site's security certificate isn't valid"
+    } else if has("redirect failed") {
+        "The site keeps sending the download from one address to the next"
+    } else if has("invalid url") {
+        "The link isn't complete or has a mistake in it"
+    } else if has("locked by another program") {
+        "Another program is using the file"
+    } else if let Some(code) = code_after(error, "HTTP ") {
+        match code {
+            401 => "The site wants you to sign in first",
+            403 => "The site refused access to the file",
+            404 => "The file isn't on the site",
+            410 => "The file was taken off the site",
+            407 => "The proxy wants a user name and password",
+            429 => "The site says there were too many requests",
+            451 => "The site may not offer this file in your region",
+            502..=504 => "The site is overloaded or down at the moment",
+            500..=599 => "The site has a problem of its own",
+            _ => return format!("The site turned the download down (code {code})"),
+        }
+    } else if has("timed out") {
+        "The site didn't answer in time"
+    } else if has("network error") {
+        if has("dns") || has("lookup") || has("host is known") || has("name resolution") || has("os error 11001") {
+            "The site couldn't be found"
+        } else if has("refused") || has("os error 10061") {
+            "The site isn't accepting connections"
+        } else {
+            "The connection was lost"
+        }
+    } else if has("disk error") {
+        match code_after(error, "os error ") {
+            Some(2 | 3) => "The folder doesn't exist any more",
+            Some(5 | 13 | 19) => "Windows doesn't allow saving in this folder",
+            Some(15 | 21 | 53 | 55 | 64 | 67 | 1167) => "The drive isn't connected",
+            Some(80 | 183) => "Something with this name is already in the folder",
+            Some(123 | 206) => "The file name or folder can't be used on this computer",
+            _ => "The file couldn't be written",
+        }
+    } else {
+        return crate::app::capitalize(error);
+    };
+    if cfg!(windows) { text.to_owned() } else { text.replace("Windows doesn't allow", "You aren't allowed") }
+}
+
 /// One plain sentence on what to do about a failure; empty when there is nothing useful to add.
 pub fn problem_hint(kind: Problem, error: &str) -> &'static str {
     match kind {
-        Problem::Expired => "The link has probably expired. Refresh it to continue from where it stopped.",
+        Problem::Expired => "The link has probably run out. Refresh it, and the download continues where it stopped.",
         Problem::NotFound => "Check that the link is right, or open the page and start the download again.",
         Problem::Denied => {
-            "The site wants you to be logged in. Start the download from your browser so Downweave gets its cookies, or refresh the link."
+            "Sign in to the site in your browser and start the download from there, or refresh the link."
         }
         Problem::Changed => {
-            "Your partial data is kept. If it is still the same file (e.g. a re-signed link), resume anyway; otherwise start over."
+            "What you have is kept. If it is still the same file, choose Resume anyway; otherwise start over."
         }
         Problem::SizeChanged => "This looks like a different file now. Refresh the link, or start over.",
-        Problem::NoResume => "The partial data can't be continued from this server. Try a fresh link, or start over.",
-        Problem::DiskFull => "Free up space or move the download to another drive, then retry.",
+        Problem::NoResume => "Try a fresh link, or start over.",
+        Problem::Empty => {
+            "The link may be wrong or no longer work. If an empty file is what you expect, save it anyway."
+        }
+        Problem::DiskFull => "Free up some space or choose another folder, then retry.",
         Problem::WebPage => {
             "Open the page in your browser, sign in if asked, and start the download from there. Or refresh the link."
         }
-        Problem::Checksum => "The file is corrupt or the checksum is wrong. Start over, or edit the checksum.",
-        Problem::Other => {
-            if error.contains("file is locked") {
-                "Close the program using this file, or wait for antivirus scanning to finish, then retry."
-            } else if error.contains("timed out") || error.contains("network error") {
-                "Check your internet connection (or proxy settings), then press Resume."
-            } else if error.contains("server is busy") {
-                "The server asked for a pause. Downweave will try again by itself."
-            } else if error.contains("disk error") {
-                "Check that the folder exists, is writable and the drive is connected."
-            } else if error.contains("invalid URL") {
-                "The link looks incomplete. Edit it in Properties (F2)."
-            } else {
-                ""
-            }
+        Problem::Checksum => "Start over, or check the checksum you entered in Properties.",
+        Problem::Certificate => {
+            "Someone could be pretending to be this site. Check your computer's date and time, then the link."
         }
+        Problem::Site => "Nothing is wrong on your side. Try again in a while.",
+        Problem::Offline => "Check your internet connection, then retry.",
+        Problem::Folder => "Choose another folder, or connect the drive, then retry.",
+        Problem::BadLink => "Copy the link again from the page, or correct it in Properties (F2).",
+        Problem::Other if error.contains("locked by another program") => {
+            "Close the program that uses it, or wait for the virus scan to finish, then retry."
+        }
+        Problem::Other => "",
     }
 }
 
 pub fn problem(error: &str) -> Problem {
-    if error.contains("web page instead of the file") {
+    if error.contains("offers an empty file") {
+        Problem::Empty
+    } else if error.contains("web page instead of the file") {
         Problem::WebPage
     } else if error.contains("remote file changed") {
         Problem::Changed
@@ -1346,11 +1479,57 @@ pub fn problem(error: &str) -> Problem {
         Problem::NoResume
     } else if error.contains("disk space") {
         Problem::DiskFull
-    } else if error.contains("checksum") {
+    } else if error.contains("checksum") || error.contains("does not match expected size") {
         Problem::Checksum
-    } else if ["HTTP 401", "HTTP 403", "HTTP 404", "HTTP 410"].iter().any(|e| error.contains(e)) {
-        Problem::Expired
+    } else if error.contains("security certificate") {
+        Problem::Certificate
+    } else if error.contains("invalid URL") {
+        Problem::BadLink
+    } else if let Some(code) = code_after(error, "HTTP ") {
+        match code {
+            401 | 403 | 404 | 410 => Problem::Expired,
+            408 | 425 | 429 | 500..=599 => Problem::Site,
+            _ => Problem::Other,
+        }
+    } else if error.contains("timed out") || error.contains("network error") {
+        Problem::Offline
+    } else if error.contains("disk error") {
+        Problem::Folder
     } else {
         Problem::Other
+    }
+}
+
+impl DownweaveApp {
+    /// [`status_label`], and for a download in the queue the reason it isn't running.
+    pub fn status_of(&self, d: &DownloadView) -> (String, Color32) {
+        if d.status == Status::Queued && d.retry_in.is_none() && !d.awaiting_link && self.cap_hit {
+            return ("Monthly limit reached".into(), self.palette.yellow);
+        }
+        status_label(d, &self.palette)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failures_are_told_in_plain_words() {
+        for (error, plain, kind) in [
+            ("server responded with HTTP 404", "The file isn't on the site", Problem::Expired),
+            ("server responded with HTTP 503", "The site is overloaded or down at the moment", Problem::Site),
+            ("server responded with HTTP 418", "The site turned the download down (code 418)", Problem::Other),
+            ("server responded with HTTP 451", "The site may not offer this file in your region", Problem::Other),
+            ("network error: dns error", "The site couldn't be found", Problem::Offline),
+            ("connection timed out", "The site didn't answer in time", Problem::Offline),
+            ("disk error: x (os error 3)", "The folder doesn't exist any more", Problem::Folder),
+            ("not enough disk space: 5 GB needed, 1 GB free", "The drive is full", Problem::DiskFull),
+            ("invalid URL: relative URL", "The link isn't complete or has a mistake in it", Problem::BadLink),
+            ("something new", "Something new", Problem::Other),
+        ] {
+            assert_eq!(plain_error(error), plain);
+            assert_eq!(problem(error), kind, "{error}");
+        }
     }
 }

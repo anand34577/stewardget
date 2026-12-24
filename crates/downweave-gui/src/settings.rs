@@ -2,12 +2,11 @@
 
 use downweave_core::util::{format_bytes, format_duration};
 use downweave_core::{Accent, ApiState, Category, CloseAction, Config, ExistingFile, Theme};
-use egui::{
-    Align, Align2, Color32, CornerRadius, FontId, Layout, Margin, RichText, Sense, Stroke, StrokeKind, Ui, vec2,
-};
+use egui::{Align, Align2, Color32, CornerRadius, FontId, Layout, Margin, Sense, Stroke, StrokeKind, Ui, vec2};
 
 use crate::app::DownweaveApp;
 use crate::icons::{self, Icon};
+use crate::lang::{Hint, RichText, Say, Tip};
 use crate::theme::{self, CONTROL_H, Palette};
 use crate::widgets::{self, ButtonKind, toggle};
 
@@ -36,7 +35,7 @@ impl Tab {
         (Tab::Scheduler, Icon::Queue, "Queues & schedule"),
         (Tab::Folders, Icon::Layers, "Categories"),
         (Tab::Browser, Icon::Globe, "Browser"),
-        (Tab::Integrations, Icon::Link, "AI & automation"),
+        (Tab::Integrations, Icon::Link, "Video & AI"),
         (Tab::Privacy, Icon::Lock, "Privacy & data"),
         (Tab::About, Icon::Info, "About"),
     ];
@@ -97,48 +96,59 @@ impl DownweaveApp {
             ui.horizontal(|ui| {
                 widgets::page_title(ui, "Settings", &p);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if dirty && widgets::button(ui, ButtonKind::Primary, Some(Icon::Check), "Save", true, &p).clicked()
-                    {
-                        match self.engine.update_config_changes(&original, draft.clone()) {
-                            Ok(()) => {
-                                self.settings_auto_error = None;
-                                draft = self.engine.config();
-                                self.settings_base = Some(draft.clone());
-                                self.apply_appearance(ui.ctx());
-                                let green = self.palette.green;
-                                self.toast("Settings saved", green);
-                            }
-                            Err(e) => {
-                                let red = self.palette.red;
-                                self.toast(crate::app::capitalize(&e.to_string()), red);
-                            }
+                    let failed = self.settings_auto_error.is_some();
+                    if failed {
+                        if widgets::button(ui, ButtonKind::Primary, Some(Icon::Retry), "Try again", true, &p).clicked() {
+                            self.settings_last_attempt = None;
+                        }
+                        if widgets::button(ui, ButtonKind::Ghost, None, "Undo my change", true, &p).clicked() {
+                            draft = saved.clone();
+                            self.settings_base = Some(saved.clone());
+                            self.settings_auto_error = None;
                         }
                     }
-                    if dirty && widgets::button(ui, ButtonKind::Ghost, None, "Discard", true, &p).clicked() {
-                        draft = saved.clone();
-                        self.settings_base = Some(saved.clone());
-                    }
-                    if widgets::button(
-                        ui,
-                        ButtonKind::Tool,
-                        Some(Icon::Retry),
-                        "Restore section",
-                        self.settings_tab != Tab::About,
-                        &p,
-                    )
-                    .on_hover_text("Restore the current section to its defaults. Your categories and queues are kept.")
-                    .clicked()
+                    let tab = self.settings_tab;
+                    let name = Tab::ALL.iter().find(|(t, _, _)| *t == tab).map_or("", |(_, _, n)| *n);
+                    let tip = format!(
+                        "Put everything under \u{201c}{name}\u{201d} back to how it was after installing. Your categories, queues and download folder are kept."
+                    );
+                    if self.settings_search.trim().is_empty()
+                        && tab != Tab::About
+                        && widgets::button(ui, ButtonKind::Tool, None, "Reset this page", true, &p)
+                            .tip(tip)
+                            .clicked()
                     {
-                        restore_section(&mut draft, self.settings_tab);
+                        self.settings_undo = Some(draft.clone());
+                        restore_section(&mut draft, tab);
                     }
-                    let state = if dirty { "Not saved yet" } else { "Changes are saved as you make them" };
-                    ui.label(RichText::new(state).size(12.0).color(p.text_dim));
+                    if let Some(before) = self.settings_undo.clone() {
+                        if before == draft {
+                            self.settings_undo = None;
+                        } else if widgets::button(ui, ButtonKind::Ghost, Some(Icon::Refresh), "Undo", true, &p)
+                            .tip("Bring back the settings from before")
+                            .clicked()
+                        {
+                            draft = before;
+                            self.settings_undo = None;
+                        }
+                    }
+                    let (state, color) = if failed {
+                        ("Not saved", p.red)
+                    } else if dirty {
+                        ("Saved when you leave the field", p.text_dim)
+                    } else {
+                        ("Changes are saved as you make them", p.text_dim)
+                    };
+                    ui.label(RichText::new(state).size(12.0).color(color));
                 });
             });
+            if let Some(error) = &self.settings_auto_error {
+                ui.add(egui::Label::new(RichText::new(error).color(p.red)).wrap());
+            }
             ui.add_space(4.0);
             let search = ui.add(
                 widgets::input(&mut self.settings_search)
-                    .hint_text("Search settings…")
+                    .hint("Search settings…")
                     .margin(Margin { left: 32, right: 10, top: 5, bottom: 5 })
                     .desired_width(280.0),
             );
@@ -158,11 +168,12 @@ impl DownweaveApp {
             if searching {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
-                    .show(ui, |ui| self.settings_search_results(ui, &mut draft));
+                    .show(ui, |ui| self.settings_search_results(ui));
             } else if narrow {
                 ui.horizontal_wrapped(|ui| {
                     for (tab, icon, label) in Tab::ALL {
                         if tab_button(ui, icon, label, self.settings_tab == tab, &p, false).clicked() {
+                            self.settings_undo = None;
                             self.settings_tab = tab;
                         }
                     }
@@ -180,6 +191,7 @@ impl DownweaveApp {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     for (tab, icon, label) in Tab::ALL {
                         if tab_button(ui, icon, label, self.settings_tab == tab, &p, true).clicked() {
+                            self.settings_undo = None;
                             self.settings_tab = tab;
                         }
                     }
@@ -214,57 +226,97 @@ impl DownweaveApp {
                 }
                 Err(e) => {
                     self.settings_auto_error =
-                        Some(format!("Could not save settings. Check the values and choose Save to retry. {e}"))
+                        Some(format!("This change could not be saved. {}", crate::app::capitalize(&e.to_string())))
                 }
             }
-        }
-        if let Some(error) = &self.settings_auto_error {
-            ui.label(RichText::new(error).color(self.palette.red));
         }
         self.settings_draft = Some(draft);
     }
 
-    /// Lists the settings that match the search; clicking one opens its tab.
-    fn settings_search_results(&mut self, ui: &mut Ui, draft: &mut Config) {
-        let p = self.palette;
-        let needle = self.settings_search.trim().to_lowercase();
+    /// Every setting there is, by running each page in a mode where [`row`] only
+    /// notes what it is called.
+    pub(crate) fn collect_settings(&mut self, ui: &mut Ui) -> Vec<Entry> {
+        let mut draft = self.engine.config();
         let real_tab = self.settings_tab;
         let mut all = Vec::new();
-        ui.scope_builder(egui::UiBuilder::new().invisible(), |ui| {
-            for (tab, _, _) in Tab::ALL {
-                COLLECT.with_borrow_mut(|c| *c = Some((tab, Vec::new())));
-                self.settings_tab = tab;
-                self.settings_tab_body(ui, draft);
-                if let Some((_, found)) = COLLECT.with_borrow_mut(|c| c.take()) {
-                    all.extend(found);
-                }
+        let mut hidden = ui.new_child(egui::UiBuilder::new().id_salt("settings-index").invisible());
+        for (tab, _, _) in Tab::ALL {
+            COLLECT.with_borrow_mut(|c| *c = Some(Collected { tab, fold: false, found: Vec::new() }));
+            self.settings_tab = tab;
+            self.settings_tab_body(&mut hidden, &mut draft);
+            if let Some(c) = COLLECT.with_borrow_mut(Option::take) {
+                all.extend(c.found);
             }
-        });
+        }
         self.settings_tab = real_tab;
-        let hits: Vec<_> = all
-            .into_iter()
-            .filter(|(_, label, help)| label.to_lowercase().contains(&needle) || help.to_lowercase().contains(&needle))
-            .collect();
-        if hits.is_empty() {
-            ui.label(RichText::new("No setting matches that.").color(p.text_dim));
+        all
+    }
+
+    /// Opens the page of a setting, scrolls to it and marks it for a moment.
+    pub(crate) fn jump_to_setting(&mut self, entry: &Entry) {
+        self.open_settings(entry.tab);
+        JUMP.with_borrow_mut(|j| {
+            *j = Some(Jump { label: entry.label.clone(), open_folds: entry.fold, since: None });
+        });
+    }
+
+    /// Saves what is still a draft when the settings page is left.
+    pub(crate) fn leave_settings(&mut self, ctx: &egui::Context) {
+        let Some(draft) = self.settings_draft.take() else { return };
+        let base = self.settings_base.take();
+        self.settings_auto_error = None;
+        self.settings_last_attempt = None;
+        self.settings_undo = None;
+        let saved = self.engine.config();
+        if draft == saved {
             return;
         }
-        for (tab, label, help) in hits {
-            let tab_name = Tab::ALL.iter().find(|(t, _, _)| *t == tab).map_or("", |(_, _, n)| *n);
+        if let Err(e) = self.engine.update_config_changes(&base.unwrap_or(saved), draft) {
+            let red = self.palette.red;
+            self.toast(format!("The last settings change was not saved: {e}"), red);
+        }
+        self.apply_appearance(ctx);
+    }
+
+    /// Lists the settings that match the search; clicking one goes to it.
+    fn settings_search_results(&mut self, ui: &mut Ui) {
+        let p = self.palette;
+        let needle = self.settings_search.trim().to_lowercase();
+        let index = match self.settings_index.take() {
+            Some((text, index)) if text == needle => index,
+            _ => self.collect_settings(ui),
+        };
+        let mut open = None;
+        let mut any = false;
+        for e in find_settings(&index, &needle) {
+            any = true;
+            let page = Tab::ALL.iter().find(|(t, _, _)| *t == e.tab).map_or("", |(_, _, n)| *n);
             let r = ui
                 .scope(|ui| {
-                    ui.label(RichText::new(&label).color(p.text));
-                    ui.add(egui::Label::new(RichText::new(&help).size(12.0).color(p.text_dim)).wrap());
-                    ui.label(RichText::new(format!("in {tab_name}")).size(12.0).color(p.accent));
+                    ui.label(RichText::new(&e.label).color(p.text));
+                    if !e.help.is_empty() {
+                        ui.add(egui::Label::new(RichText::new(&e.help).size(12.0).color(p.text_dim)).wrap());
+                    }
+                    ui.label(RichText::new(format!("in {page}")).size(12.0).color(p.accent));
                 })
                 .response
                 .interact(Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
+            if r.has_focus() {
+                widgets::focus_ring(ui, r.rect.expand(4.0), crate::theme::radius::SM, &p);
+            }
+            r.widget_info(|| crate::lang::labeled(egui::Role::Button, true, format!("{}, in {page}", e.label)));
             if r.clicked() {
-                self.settings_tab = tab;
-                self.settings_search.clear();
+                open = Some(e.clone());
             }
             ui.add_space(8.0);
+        }
+        if !any {
+            ui.label(RichText::new("No setting matches that.").color(p.text_dim));
+        }
+        self.settings_index = Some((needle, index));
+        if let Some(entry) = open {
+            self.jump_to_setting(&entry);
         }
     }
 
@@ -279,7 +331,7 @@ impl DownweaveApp {
                         ui.set_max_width(400.0);
                         let (field, browse) =
                             widgets::input_with_button(ui, &mut dir, "", Icon::FolderOpen, "Browse", &p);
-                        field.on_hover_text(&dir);
+                        field.tip(&dir);
                         if browse
                             && let Some(folder) =
                                 rfd::FileDialog::new().set_directory(&draft.download_dir).pick_folder()
@@ -322,19 +374,10 @@ impl DownweaveApp {
                     row(
                         ui,
                         &p,
-                        "New-download window",
-                        "For downloads from the browser, show name, size, folder and queue first, with Download now and Download later.",
+                        "Keep the computer awake",
+                        "Your computer doesn't go to sleep while something is downloading. The screen can still switch off.",
                         |ui| {
-                            toggle(ui, &mut draft.capture_dialog, &p);
-                        },
-                    );
-                    row(
-                        ui,
-                        &p,
-                        "Progress window",
-                        "A small window with speed, progress and Pause for each download you start on its own. It becomes \"Download complete\" when the file is done. Double-click any download to open it.",
-                        |ui| {
-                            toggle(ui, &mut draft.progress_window, &p);
+                            toggle(ui, &mut draft.keep_awake, &p);
                         },
                     );
                     row(
@@ -367,18 +410,38 @@ impl DownweaveApp {
                         );
                     }
                 });
-            }
-            Tab::Notifications => {
-                section(ui, &p, "On this computer", |ui| {
+                section(ui, &p, "Windows that open by themselves", |ui| {
+                    row(
+                        ui,
+                        &p,
+                        "New-download window",
+                        "For downloads from the browser, show name, size, folder and queue first, with Download now and Download later.",
+                        |ui| {
+                            toggle(ui, &mut draft.capture_dialog, &p);
+                        },
+                    );
+                    row(
+                        ui,
+                        &p,
+                        "Progress window",
+                        "A small window with speed, progress and Pause for each download you start on its own. It says \"Download complete\" at the end. Double-click a running download to open it any time.",
+                        |ui| {
+                            toggle(ui, &mut draft.progress_window, &p);
+                        },
+                    );
                     row(
                         ui,
                         &p,
                         "Download complete window",
-                        "Show a Download complete window with Open and Show in folder, also for downloads that had no progress window, such as batch files.",
+                        "When a file is done, a small window offers Open and Show in folder, also for files that had no progress window.",
                         |ui| {
                             toggle(ui, &mut draft.completion_dialog, &p);
                         },
                     );
+                });
+            }
+            Tab::Notifications => {
+                section(ui, &p, "On this computer", |ui| {
                     row(
                         ui,
                         &p,
@@ -392,7 +455,7 @@ impl DownweaveApp {
                         ui,
                         &p,
                         "System notifications",
-                        "A system notification when a download finishes or fails while Downweave is in the background.",
+                        "A message in the corner of the screen when a download finishes or fails while Downweave is in the background, with Open and Show in folder.",
                         |ui| {
                             toggle(ui, &mut draft.notifications, &p);
                         },
@@ -401,6 +464,7 @@ impl DownweaveApp {
                 self.push_sections(ui, draft);
             }
             Tab::Appearance => {
+                mention("Dark mode and light mode", "The theme: light, dark, black or the same as your system.");
                 section(ui, &p, "Theme", |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
@@ -411,6 +475,7 @@ impl DownweaveApp {
                         }
                     });
                 });
+                mention("Colour", "The accent colour of buttons, bars and links.");
                 section(ui, &p, "Accent colour", |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
@@ -422,6 +487,10 @@ impl DownweaveApp {
                     });
                 });
                 section(ui, &p, "Text and spacing", |ui| {
+                    row(ui, &p, "Language", "The language of menus, buttons and messages. Applies right away.", |ui| {
+                        let choices = downweave_core::Language::ALL.map(|l| (l, l.label()));
+                        widgets::segmented(ui, &mut draft.language, &choices, &p);
+                    });
                     row(
                         ui,
                         &p,
@@ -476,20 +545,20 @@ impl DownweaveApp {
                 });
             }
             Tab::Connection => {
-                section(ui, &p, "Queue", |ui| {
+                section(ui, &p, "Speed and data", |ui| {
                     row(ui, &p, "Simultaneous downloads", "How many files transfer at the same time.", |ui| {
                         widgets::slider(ui, &mut draft.max_concurrent, 1..=50, "", None, &p);
                     });
-                    row(ui, &p, "Global speed limit", "For example 2M or 500k. Leave empty for unlimited.", |ui| {
-                        widgets::speed_input(ui, "global", &mut draft.speed_limit, 150.0);
+                    row(ui, &p, "Speed limit", "For all downloads together. Leave it empty for no limit.", |ui| {
+                        widgets::speed_input(ui, "global", &mut draft.speed_limit, 170.0);
                     });
                     row(
                         ui,
                         &p,
                         "Monthly data limit",
-                        "For a metered or phone connection: downloads pause when this much has been downloaded in the calendar month, and start again next month or when you raise it. Empty for none.",
+                        "For a phone or metered connection: downloads wait once this much has arrived in the calendar month. Leave it empty for no limit.",
                         |ui| {
-                            widgets::speed_input(ui, "monthly-cap", &mut draft.monthly_cap, 150.0);
+                            widgets::data_input(ui, "monthly-cap", &mut draft.monthly_cap, 170.0);
                         },
                     );
                     row(
@@ -501,12 +570,12 @@ impl DownweaveApp {
                             toggle(ui, &mut draft.speed_schedule.enabled, &p);
                         },
                     );
-                    if draft.speed_schedule.enabled {
+                    if draft.speed_schedule.enabled || collecting() {
                         let s = &mut draft.speed_schedule;
-                        row(ui, &p, "Limit during those hours", "Empty for unlimited.", |ui| {
-                            widgets::speed_input(ui, "scheduled", &mut s.limit, 150.0);
+                        row(ui, &p, "Limit during those hours", "Leave it empty for no limit.", |ui| {
+                            widgets::speed_input(ui, "scheduled", &mut s.limit, 170.0);
                         });
-                        row(ui, &p, "Hours", "An end before the start runs past midnight.", |ui| {
+                        row(ui, &p, "Hours", "From 22:00 to 6:00 runs through the night.", |ui| {
                             time_picker(ui, "speed-from", &mut s.start_minute);
                             ui.label(RichText::new("to").color(p.text_dim));
                             time_picker(ui, "speed-to", &mut s.end_minute);
@@ -526,24 +595,26 @@ impl DownweaveApp {
                         ui,
                         &p,
                         "Connections per file",
-                        "Parallel connections for each download. 8–16 suits most servers; Downweave automatically backs off when a server limits connections.",
+                        "How many parts of a file are fetched at the same time. 8 to 16 suits most sites; Downweave uses fewer when a site asks for it.",
                         |ui| {
                             widgets::slider(ui, &mut draft.connections, 1..=32, "", None, &p);
                         },
                     );
-                    row(ui, &p, "Minimum segment size", "Ranges are never split below this.", |ui| {
-                        widgets::dropdown(&p, "min-split")
-                            .width(120.0)
-                            .selected_text(format_bytes(draft.min_split_size))
-                            .show_ui(ui, |ui| {
-                                for kib in [256u64, 512, 1024, 2048, 4096, 8192] {
-                                    ui.selectable_value(
-                                        &mut draft.min_split_size,
-                                        kib * 1024,
-                                        format_bytes(kib * 1024),
-                                    );
-                                }
-                            });
+                    fold(ui, &p, "More connection options", |ui| {
+                        row(ui, &p, "Smallest part", "A file is never split into parts smaller than this.", |ui| {
+                            widgets::dropdown(&p, "min-split")
+                                .width(120.0)
+                                .selected_text(format_bytes(draft.min_split_size))
+                                .show_ui(ui, |ui| {
+                                    for kib in [256u64, 512, 1024, 2048, 4096, 8192] {
+                                        ui.selectable_value(
+                                            &mut draft.min_split_size,
+                                            kib * 1024,
+                                            format_bytes(kib * 1024),
+                                        );
+                                    }
+                                });
+                        })
                     });
                 });
                 self.links_section(ui, draft);
@@ -551,23 +622,25 @@ impl DownweaveApp {
                     row(
                         ui,
                         &p,
-                        "Retries per connection",
-                        "Network errors are retried right away with exponential back-off.",
-                        |ui| {
-                            widgets::slider(ui, &mut draft.max_retries, 0..=50, "", None, &p);
-                        },
-                    );
-                    row(
-                        ui,
-                        &p,
                         "Retry failed downloads",
-                        "When a download still fails because of the network or the server, try it again later. 0 turns this off.",
+                        "When the internet or the site has a problem, try again later by itself. 0 turns this off.",
                         |ui| {
                             widgets::slider(ui, &mut draft.auto_retry, 0..=20, " times", None, &p);
                         },
                     );
-                    row(ui, &p, "First retry after", "The pause doubles with every attempt.", |ui| {
-                        widgets::slider(ui, &mut draft.auto_retry_delay_secs, 5..=600, " s", None, &p);
+                    fold(ui, &p, "More retry options", |ui| {
+                        row(ui, &p, "First retry after", "The pause doubles with every attempt.", |ui| {
+                            widgets::slider(ui, &mut draft.auto_retry_delay_secs, 5..=600, " s", None, &p);
+                        });
+                        row(
+                            ui,
+                            &p,
+                            "Quick retries",
+                            "How often a broken connection is tried again at once, before the download counts as failed.",
+                            |ui| {
+                                widgets::slider(ui, &mut draft.max_retries, 0..=50, "", None, &p);
+                            },
+                        );
                     });
                 });
                 section(ui, &p, "When a download finishes", |ui| {
@@ -605,6 +678,8 @@ impl DownweaveApp {
                             },
                         );
                     }
+                });
+                fold(ui, &p, "Automatic steps for finished files", |ui| {
                     row(
                         ui,
                         &p,
@@ -614,12 +689,13 @@ impl DownweaveApp {
                             let mut command = draft.on_complete_command.clone().unwrap_or_default();
                             ui.add(
                                 widgets::input(&mut command)
-                                    .hint_text("\"C:\\Program Files\\7-Zip\\7z.exe\" x {path} -o{dir}")
+                                    .hint("\"C:\\Program Files\\7-Zip\\7z.exe\" x {path} -o{dir}")
                                     .desired_width(ui.available_width().min(440.0)),
                             );
                             draft.on_complete_command = Some(command).filter(|c| !c.trim().is_empty());
                         },
                     );
+                    command_helpers(ui, &p, &mut draft.on_complete_command);
                     if let Some(scanner) = defender_command() {
                         ui.horizontal(|ui| {
                             ui.add_space(4.0);
@@ -631,60 +707,100 @@ impl DownweaveApp {
                                 true,
                                 &p,
                             )
-                            .on_hover_text("Fills in the command above; click Save to use it")
+                            .tip("Fills in the command above, so that every finished file is scanned")
                             .clicked()
                             {
                                 draft.on_complete_command = Some(scanner);
                             }
                         });
                     }
+                    ui.add_space(8.0);
+                    self.actions_section(ui, draft);
                 });
-                self.actions_section(ui, draft);
             }
-            Tab::Network => section(ui, &p, "Network", |ui| {
-                row(
-                    ui,
-                    &p,
-                    "Redirect limit",
-                    "Stops redirect loops. HTTPS links cannot redirect to insecure protocols.",
-                    |ui| {
-                        widgets::slider(ui, &mut draft.max_redirects, 1..=50, "", None, &p);
-                    },
-                );
-                row(ui, &p, "Connect timeout", "Seconds to wait for a server to accept a connection.", |ui| {
-                    widgets::slider(ui, &mut draft.connect_timeout_secs, 3..=120, " s", None, &p);
-                });
-                row(ui, &p, "Stall timeout", "Reconnect when no data arrives for this long.", |ui| {
-                    widgets::slider(ui, &mut draft.read_timeout_secs, 5..=300, " s", None, &p);
-                });
-                row(ui, &p, "User agent", "Some servers only serve browser-like clients.", |ui| {
-                    ui.add(widgets::input(&mut draft.user_agent).desired_width(ui.available_width().min(440.0)));
-                });
-                row(ui, &p, "Proxy", "http://, https:// or socks5:// — empty for a direct connection.", |ui| {
-                    let mut proxy = draft.proxy.clone().unwrap_or_default();
-                    ui.add(
-                        widgets::input(&mut proxy)
-                            .hint_text("socks5://127.0.0.1:1080")
-                            .desired_width(ui.available_width().min(440.0)),
+            Tab::Network => {
+                section(ui, &p, "Network", |ui| {
+                    row(
+                        ui,
+                        &p,
+                        "Proxy",
+                        "Only if your office or provider told you to use one. Leave it empty otherwise. Starts with http://, https:// or socks5://.",
+                        |ui| {
+                            let mut proxy = draft.proxy.clone().unwrap_or_default();
+                            ui.add(
+                                widgets::input(&mut proxy)
+                                    .hint("socks5://127.0.0.1:1080")
+                                    .desired_width(ui.available_width().min(440.0)),
+                            );
+                            draft.proxy = Some(proxy).filter(|s| !s.trim().is_empty());
+                        },
                     );
-                    draft.proxy = Some(proxy).filter(|s| !s.trim().is_empty());
+                    proxy_test(ui, &p, draft.proxy.as_deref());
+                    fold(ui, &p, "More network options", |ui| {
+                        row(
+                            ui,
+                            &p,
+                            "Forwarding limit",
+                            "How many times a link may send Downweave on to another address.",
+                            |ui| {
+                                widgets::slider(ui, &mut draft.max_redirects, 1..=50, "", None, &p);
+                            },
+                        );
+                        row(
+                            ui,
+                            &p,
+                            "Wait for an answer",
+                            "How long to wait for a site to answer before trying again.",
+                            |ui| {
+                                widgets::slider(ui, &mut draft.connect_timeout_secs, 3..=120, " s", None, &p);
+                            },
+                        );
+                        row(
+                            ui,
+                            &p,
+                            "Reconnect after silence",
+                            "When nothing arrives for this long, the connection is made again.",
+                            |ui| {
+                                widgets::slider(ui, &mut draft.read_timeout_secs, 5..=300, " s", None, &p);
+                            },
+                        );
+                        row(
+                            ui,
+                            &p,
+                            "Browser name (user agent)",
+                            "What Downweave calls itself. Some sites only answer to a browser's name.",
+                            |ui| {
+                                ui.add(
+                                    widgets::input(&mut draft.user_agent)
+                                        .desired_width(ui.available_width().min(440.0)),
+                                );
+                            },
+                        );
+                        row(
+                            ui,
+                            &p,
+                            "HTTP/1.1 only",
+                            "Every part of a file gets a connection of its own, which is usually fastest. Switch it off if a site has trouble.",
+                            |ui| {
+                                toggle(ui, &mut draft.http1_only, &p);
+                            },
+                        );
+                        row(
+                            ui,
+                            &p,
+                            "Accept invalid certificates",
+                            "Dangerous: anyone on the way could swap the file. Only for a server of your own that you trust.",
+                            |ui| {
+                                toggle(ui, &mut draft.insecure_tls, &p);
+                                if draft.insecure_tls {
+                                    widgets::status(ui, "insecure", p.red, &p);
+                                }
+                            },
+                        );
+                    });
                 });
-                row(
-                    ui,
-                    &p,
-                    "HTTP/1.1 only",
-                    "One TCP connection per segment — the fastest choice for segmented downloads.",
-                    |ui| {
-                        toggle(ui, &mut draft.http1_only, &p);
-                    },
-                );
-                row(ui, &p, "Accept invalid certificates", "Dangerous. Only for trusted internal servers.", |ui| {
-                    toggle(ui, &mut draft.insecure_tls, &p);
-                    if draft.insecure_tls {
-                        widgets::status(ui, "insecure", p.red, &p);
-                    }
-                });
-            }),
+                section(ui, &p, "My other computers", |ui| self.peers_settings(ui, draft));
+            }
             Tab::Scheduler => {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("Queues").size(13.0).family(theme::semi()).color(p.text));
@@ -697,7 +813,7 @@ impl DownweaveApp {
                 ui.add(
                     egui::Label::new(
                         RichText::new(
-                            "Each queue runs its downloads in order, with its own limit and schedule. Drag downloads onto a queue in the sidebar, or use Move to queue in their menu.",
+                            "Each queue runs its downloads in order, with its own limit and schedule. Drag downloads onto a queue in the sidebar, or choose Queue in their menu.",
                         )
                         .size(12.0)
                         .color(p.text_dim),
@@ -716,10 +832,16 @@ impl DownweaveApp {
                 }
                 ui.add_space(4.0);
                 section(ui, &p, "When all downloads finish", |ui| {
-                    ui.add(egui::Label::new(RichText::new(format!(
-                        "Right now: {}. Change it for this session from the … menu in the toolbar. Before anything shuts down, Downweave counts down for 30 seconds so you can cancel.",
-                        self.after_all.label().to_lowercase()
-                    )).size(12.0).color(p.text_dim)).wrap());
+                    row(
+                        ui,
+                        &p,
+                        "Then",
+                        "For this time only. Before the computer sleeps or shuts down, Downweave counts down so that you can cancel.",
+                        |ui| {
+                            let options = crate::app::AfterAll::ALL.map(|a| (a, a.label()));
+                            widgets::segmented(ui, &mut self.after_all, &options, &p);
+                        },
+                    );
                 });
             }
             Tab::Folders => section(ui, &p, "Categories and folders", |ui| {
@@ -765,9 +887,11 @@ impl DownweaveApp {
                             },
                             |ui| {
                                 if widgets::button(ui, ButtonKind::Tool, Some(Icon::Trash), "", true, &p)
-                                    .on_hover_text("Delete category")
+                                    .tip("Delete this category. Its files stay where they are.")
                                     .clicked()
                                 {
+                                    // "Undo" beside the title brings it back.
+                                    self.settings_undo = Some(draft.clone());
                                     draft.custom_categories.retain(|x| x.id != id);
                                     draft.category_dirs.remove(&c);
                                 }
@@ -800,33 +924,35 @@ impl DownweaveApp {
                             toggle(ui, &mut draft.api_enabled, &p);
                         },
                     );
-                    row(
-                        ui,
-                        &p,
-                        "Port",
-                        "Change it only if another program uses 7853. Set the same port in the extension's popup.",
-                        |ui| {
-                            ui.add(egui::DragValue::new(&mut draft.api_port).range(1024..=65535));
-                        },
-                    );
-                    row(
-                        ui,
-                        &p,
-                        "Access token",
-                        "Optional. Without one, only the browser extension's requests (add a download, show Downweave) are accepted; the command line uses its own key. When set, the extension must use the same token.",
-                        |ui| {
-                            let mut token = draft.api_token.clone().unwrap_or_default();
-                            ui.add(widgets::input(&mut token).password(true).desired_width(220.0));
-                            if widgets::button(ui, ButtonKind::Ghost, None, "Generate", true, &p)
-                                .on_hover_text("Creates a token and copies it")
-                                .clicked()
-                            {
-                                token = random_token();
-                                ui.ctx().copy_text(token.clone());
-                            }
-                            draft.api_token = Some(token).filter(|t| !t.trim().is_empty());
-                        },
-                    );
+                    fold(ui, &p, "More browser options", |ui| {
+                        row(
+                            ui,
+                            &p,
+                            "Port",
+                            "Change it only if another program uses 7853. Set the same port in the extension's popup.",
+                            |ui| {
+                                ui.add(egui::DragValue::new(&mut draft.api_port).range(1024..=65535));
+                            },
+                        );
+                        row(
+                            ui,
+                            &p,
+                            "Access token",
+                            "Optional. Without one, only the browser extension's requests (add a download, show Downweave) are accepted; the command line uses its own key. When set, the extension must use the same token.",
+                            |ui| {
+                                let mut token = draft.api_token.clone().unwrap_or_default();
+                                ui.add(widgets::input(&mut token).password(true).desired_width(220.0));
+                                if widgets::button(ui, ButtonKind::Ghost, None, "Generate", true, &p)
+                                    .tip("Creates a token and copies it")
+                                    .clicked()
+                                {
+                                    token = random_token();
+                                    ui.ctx().copy_text(token.clone());
+                                }
+                                draft.api_token = Some(token).filter(|t| !t.trim().is_empty());
+                            },
+                        );
+                    });
                 });
                 section(ui, &p, "Refreshing expired links", |ui| {
                     ui.add(egui::Label::new(RichText::new("When a link expires mid-download, choose Refresh link. Downweave opens the page, and the next time you click download there, it attaches the new link to your partial file and continues from where it stopped.").color(p.text)).wrap());
@@ -836,7 +962,7 @@ impl DownweaveApp {
             Tab::About => self.about_tab(ui),
             Tab::Privacy => {
                 section(ui, &p, "Privacy", |ui| {
-                    ui.add(egui::Label::new(RichText::new("Downweave has no telemetry, analytics, crash reporting or ads. Besides the downloads you start, it only asks GitHub for the newest version number, which you can switch off below. The browser API listens on 127.0.0.1 only.").color(p.text)).wrap());
+                    ui.add(egui::Label::new(RichText::new("Downweave has no telemetry, analytics, crash reporting or ads. Besides the downloads you start, it only asks GitHub for the newest version number, which you can switch off below. Other computers can't reach it.").color(p.text)).wrap());
                 });
                 section(ui, &p, "Updates", |ui| self.updates_section(ui, &mut draft.notify_updates));
                 section(ui, &p, "Your data", |ui| {
@@ -922,18 +1048,23 @@ impl DownweaveApp {
 
 /// A titled group of related settings.
 pub(crate) fn section(ui: &mut Ui, p: &Palette, title: &str, add: impl FnOnce(&mut Ui)) {
+    if !matches!(title, "General" | "Privacy" | "Network" | "Downweave") {
+        mention(title, "");
+    }
+    let top = ui.cursor().min;
     widgets::caption(ui, title, p);
     ui.add_space(4.0);
     ui.vertical(|ui| {
         ui.set_min_width(ui.available_width());
         add(ui);
     });
+    mark_jump(ui, p, title, egui::Rect::from_min_size(top, vec2(ui.available_width(), 20.0)));
     ui.add_space(18.0);
 }
 
 fn tab_button(ui: &mut Ui, icon: Icon, label: &str, selected: bool, p: &Palette, full_width: bool) -> egui::Response {
     let font = FontId::new(13.0, if selected { theme::semi() } else { egui::FontFamily::Proportional });
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, p.text);
+    let galley = ui.painter().lay(label.to_owned(), font, p.text);
     let width = if full_width { ui.available_width() } else { galley.size().x + 46.0 };
     let (rect, response) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
     if selected {
@@ -953,28 +1084,145 @@ fn tab_button(ui: &mut Ui, icon: Icon, label: &str, selected: bool, p: &Palette,
     if response.has_focus() {
         widgets::focus_ring(ui, rect, crate::theme::radius::MD, p);
     }
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, label));
+    response.widget_info(|| crate::lang::selected(egui::Role::Tab, true, selected, label));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// The tab being collected and the (tab, title, help) rows found so far.
-type Collected = Option<(Tab, Vec<(Tab, String, String)>)>;
+/// A setting as the search knows it.
+#[derive(Clone)]
+pub struct Entry {
+    pub tab: Tab,
+    pub label: String,
+    pub help: String,
+    /// It is under "More options".
+    fold: bool,
+}
+
+impl Entry {
+    /// How well `needle` (lower case) fits: 0 the start of the name, 1 the name,
+    /// 2 name and help text together, none when a word is missing.
+    fn rank(&self, needle: &str) -> Option<u8> {
+        // The search knows both the English and the shown name.
+        let shown = crate::lang::tr(&self.label);
+        if shown != self.label {
+            let (label, help) = (shown.to_lowercase(), crate::lang::tr(&self.help).to_lowercase());
+            let every = |text: &str| needle.split_whitespace().all(|w| text.contains(w));
+            if label.starts_with(needle) {
+                return Some(0);
+            } else if every(&label) {
+                return Some(1);
+            } else if every(&format!("{label} {help}")) {
+                return Some(2);
+            }
+        }
+        let label = self.label.to_lowercase();
+        let all_in = |text: &str| needle.split_whitespace().all(|w| text.contains(w));
+        if label.starts_with(needle) {
+            Some(0)
+        } else if all_in(&label) {
+            Some(1)
+        } else {
+            all_in(&format!("{label} {}", self.help.to_lowercase())).then_some(2)
+        }
+    }
+}
+
+/// The settings that fit `needle` (lower case), the best first.
+pub fn find_settings<'a>(entries: &'a [Entry], needle: &str) -> Vec<&'a Entry> {
+    let mut found: Vec<_> = entries.iter().filter_map(|e| Some((e.rank(needle)?, e))).collect();
+    found.sort_by_key(|(rank, _)| *rank);
+    found.into_iter().map(|(_, e)| e).collect()
+}
+
+struct Collected {
+    tab: Tab,
+    fold: bool,
+    found: Vec<Entry>,
+}
+
+/// A setting to scroll to and mark.
+struct Jump {
+    label: String,
+    open_folds: bool,
+    since: Option<f64>,
+}
 
 thread_local! {
-    /// While set, [`row`] only records (tab, title, help) instead of drawing: how
-    /// the settings search learns what exists without a second list to maintain.
-    static COLLECT: std::cell::RefCell<Collected> = const { std::cell::RefCell::new(None) };
+    /// While set, [`row`] only records itself instead of drawing: how the
+    /// settings search learns what exists without a second list to maintain.
+    static COLLECT: std::cell::RefCell<Option<Collected>> = const { std::cell::RefCell::new(None) };
+    static JUMP: std::cell::RefCell<Option<Jump>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Notes a setting for the search. Returns whether it is being collected.
+fn mention(label: &str, help: &str) -> bool {
+    COLLECT.with_borrow_mut(|c| {
+        if let Some(c) = c {
+            c.found.push(Entry { tab: c.tab, label: label.to_owned(), help: help.to_owned(), fold: c.fold });
+        }
+        c.is_some()
+    })
+}
+
+/// Whether the settings are only being listed: rows that depend on another
+/// setting are then shown as well.
+fn collecting() -> bool {
+    COLLECT.with_borrow(Option::is_some)
+}
+
+/// Settings few people need, folded away under `label`.
+fn fold(ui: &mut Ui, p: &Palette, label: &str, add: impl FnOnce(&mut Ui)) {
+    if collecting() {
+        let set = |on| COLLECT.with_borrow_mut(|c| c.iter_mut().for_each(|c| c.fold = on));
+        set(true);
+        add(ui);
+        set(false);
+        return;
+    }
+    let id = egui::Id::unique(("settings-fold", label));
+    let mut open = ui.data(|d| d.get_temp(id)).unwrap_or(false);
+    if JUMP.with_borrow(|j| j.as_ref().is_some_and(|j| j.open_folds)) {
+        open = true;
+    }
+    ui.add_space(4.0);
+    if widgets::disclosure(ui, label, open, p).clicked() {
+        open = !open;
+    }
+    ui.data_mut(|d| d.insert_temp(id, open));
+    if open {
+        ui.vertical(add);
+    }
+}
+
+/// Scrolls to and tints the setting the search was asked for.
+fn mark_jump(ui: &Ui, p: &Palette, label: &str, rect: egui::Rect) {
+    JUMP.with_borrow_mut(|jump| {
+        let Some(j) = jump else { return };
+        if j.label != label {
+            return;
+        }
+        let now = ui.input(|i| i.time);
+        if j.since.is_none() {
+            ui.scroll_to_rect(rect, Some(Align::Center));
+        }
+        let age = now - *j.since.get_or_insert(now);
+        if age > 2.5 {
+            *jump = None;
+            return;
+        }
+        let strength = (1.0 - age as f32 / 2.5) * 0.22;
+        ui.painter().rect_filled(
+            rect.expand2(vec2(6.0, 2.0)),
+            CornerRadius::same(crate::theme::radius::SM),
+            p.accent.gamma_multiply(strength),
+        );
+        ui.ctx().request_repaint();
+    });
 }
 
 /// A setting: title and help on the left, the control on the right.
 pub(crate) fn row(ui: &mut Ui, p: &Palette, label: &str, help: &str, add: impl FnOnce(&mut Ui)) {
-    if COLLECT.with_borrow_mut(|c| match c {
-        Some((tab, found)) => {
-            found.push((*tab, label.to_owned(), help.to_owned()));
-            true
-        }
-        None => false,
-    }) {
+    if mention(label, help) {
         return;
     }
     let width = ui.available_width();
@@ -990,7 +1238,7 @@ pub(crate) fn row(ui: &mut Ui, p: &Palette, label: &str, help: &str, add: impl F
     if ui.min_rect().height() > 4.0 {
         divider(ui, p, width);
     }
-    ui.horizontal(|ui| {
+    let line = ui.horizontal(|ui| {
         ui.set_max_width(width);
         // A label alone stands level with its control; with help text it starts at the top.
         let layout = if help.is_empty() { Layout::left_to_right(Align::Center) } else { Layout::top_down(Align::Min) };
@@ -1004,22 +1252,26 @@ pub(crate) fn row(ui: &mut Ui, p: &Palette, label: &str, help: &str, add: impl F
         if let Some(w) = known {
             ui.add_space((ui.available_width() - w).max(0.0));
         }
-        let used = ui.horizontal(add).response.rect.width();
+        let used = ui.horizontal(|ui| widgets::named(label, || add(ui))).response.rect.width();
         if known.is_none_or(|w| (w - used).abs() > 0.5) {
             ui.data_mut(|d| d.insert_temp(key, used));
             ui.ctx().request_repaint();
         }
     });
+    mark_jump(ui, p, label, line.response.rect);
 }
 
 /// A row with a coloured icon instead of help text.
 fn row_icon(ui: &mut Ui, p: &Palette, icon: Icon, color: Color32, label: &str, add: impl FnOnce(&mut Ui)) {
+    if mention(&format!("Folder for {label}"), "Where this kind of file is saved.") {
+        return;
+    }
     let width = ui.available_width();
     ui.horizontal(|ui| {
         ui.set_max_width(width);
         widgets::icon(ui, icon, 16.0, color);
         let (rect, _) = ui.allocate_exact_size(vec2(110.0, CONTROL_H), Sense::hover());
-        ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, label, FontId::proportional(13.0), p.text);
+        ui.painter().say(rect.left_center(), Align2::LEFT_CENTER, label, FontId::proportional(13.0), p.text);
         add(ui);
     });
     ui.add_space(4.0);
@@ -1080,7 +1332,7 @@ fn theme_card(ui: &mut Ui, theme_choice: Theme, accent: Accent, selected: bool, 
     painter.rect_stroke(rect, CornerRadius::same(RADIUS), stroke, StrokeKind::Inside);
     let label_y = shot.bottom() + 16.0;
     let font = FontId::new(13.0, if selected { theme::semi() } else { egui::FontFamily::Proportional });
-    painter.text(egui::pos2(rect.left() + 12.0, label_y), Align2::LEFT_CENTER, theme_choice.label(), font, p.text);
+    painter.say(egui::pos2(rect.left() + 12.0, label_y), Align2::LEFT_CENTER, theme_choice.label(), font, p.text);
     if selected {
         icons::paint(
             painter,
@@ -1089,6 +1341,10 @@ fn theme_card(ui: &mut Ui, theme_choice: Theme, accent: Accent, selected: bool, 
             p.accent,
         );
     }
+    if response.has_focus() {
+        widgets::focus_ring(ui, rect, RADIUS, p);
+    }
+    response.widget_info(|| crate::lang::selected(egui::Role::RadioButton, true, selected, theme_choice.label()));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -1100,13 +1356,17 @@ fn accent_swatch(ui: &mut Ui, accent: Accent, selected: bool, p: &Palette) -> eg
     let stroke = if selected { Stroke::new(2.0, color) } else { Stroke::new(1.0, p.border) };
     painter.rect(rect, CornerRadius::same(crate::theme::radius::MD), bg, stroke, StrokeKind::Inside);
     painter.circle_filled(rect.left_center() + vec2(18.0, 0.0), 8.0, color);
-    painter.text(
+    painter.say(
         rect.left_center() + vec2(32.0, 0.0),
         Align2::LEFT_CENTER,
         accent.label(),
         FontId::proportional(12.0),
         p.text,
     );
+    if response.has_focus() {
+        widgets::focus_ring(ui, rect, crate::theme::radius::MD, p);
+    }
+    response.widget_info(|| crate::lang::selected(egui::Role::RadioButton, true, selected, accent.label()));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -1118,19 +1378,54 @@ pub(crate) fn day_chip(ui: &mut Ui, label: &str, on: bool, p: &Palette) -> egui:
         (p.card, p.text_dim, Stroke::new(1.0, p.control_border))
     };
     ui.painter().rect(rect, CornerRadius::same(crate::theme::radius::MD), fill, stroke, StrokeKind::Inside);
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, label, FontId::proportional(12.0), fg);
+    ui.painter().say(rect.center(), Align2::CENTER_CENTER, label, FontId::proportional(12.0), fg);
+    if response.has_focus() {
+        widgets::focus_ring(ui, rect, crate::theme::radius::MD, p);
+    }
+    response.widget_info(|| crate::lang::selected(egui::Role::Button, true, on, label));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// Hour and minute pickers for a minute-of-day value.
+/// Reads a time as people type it: "9", "9:30", "21.30", "9 pm". Minutes since midnight.
+fn parse_time(text: &str) -> Option<u16> {
+    let text = text.trim().to_lowercase();
+    let (digits, half) = if let Some(t) = text.strip_suffix("pm") {
+        (t, Some(12))
+    } else if let Some(t) = text.strip_suffix("am") {
+        (t, Some(0))
+    } else {
+        (text.as_str(), None)
+    };
+    let (h, m) = digits.trim().split_once([':', '.']).unwrap_or((digits.trim(), "0"));
+    let (mut h, m) = (h.trim().parse::<u16>().ok()?, m.trim().parse::<u16>().ok()?);
+    if let Some(half) = half {
+        if !(1..=12).contains(&h) {
+            return None;
+        }
+        h = h % 12 + half;
+    }
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
+/// A time of day, typed: 9, 9:30, 21:30 or 9 pm.
 pub(crate) fn time_picker(ui: &mut Ui, id: &str, minute: &mut u16) {
-    let (mut h, mut m) = (*minute / 60, *minute % 60);
-    ui.push_id(id, |ui| {
-        ui.add(egui::DragValue::new(&mut h).range(0..=23).custom_formatter(|v, _| format!("{v:02}")));
-        ui.label(":");
-        ui.add(egui::DragValue::new(&mut m).range(0..=59).speed(0.5).custom_formatter(|v, _| format!("{v:02}")));
-    });
-    *minute = h * 60 + m;
+    let id = egui::Id::unique(("downweave-time", id));
+    let shown = format!("{:02}:{:02}", *minute / 60, *minute % 60);
+    let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or(shown);
+    let r = ui.add(widgets::input(&mut text).desired_width(64.0)).tip("For example 9, 9:30, 21:30 or 9 pm");
+    if r.changed()
+        && let Some(t) = parse_time(&text)
+    {
+        *minute = t;
+    }
+    if r.has_focus() {
+        if parse_time(&text).is_none() {
+            ui.label(RichText::new("?").color(ui.visuals().warn_fg_color)).tip("Type a time such as 21:30");
+        }
+        ui.data_mut(|d| d.insert_temp(id, text));
+    } else {
+        ui.data_mut(|d| d.remove::<String>(id));
+    }
 }
 
 /// The Microsoft Defender command-line scanner, as an "after each download"
@@ -1179,17 +1474,17 @@ impl DownweaveApp {
         if draft.mcp_enabled && draft.mcp_token.is_none() {
             draft.mcp_token = Some(random_token());
         }
-        section(ui, &p, "AI assistants (MCP)", |ui| {
+        section(ui, &p, "AI assistants", |ui| {
             row(
                 ui,
                 &p,
-                "MCP server",
-                "Lets an AI assistant add, check, pause, resume and remove your downloads over the Model Context Protocol. Off by default.",
+                "Let an AI assistant manage downloads",
+                "An assistant such as Claude can add, check, pause, resume and remove your downloads (over MCP, the Model Context Protocol). Off by default.",
                 |ui| {
                     toggle(ui, &mut draft.mcp_enabled, &p);
                 },
             );
-            if draft.mcp_enabled {
+            if draft.mcp_enabled || collecting() {
                 let url = format!("http://127.0.0.1:{}/mcp", draft.api_port);
                 row(ui, &p, "Address", "Only this computer can reach it.", |ui| {
                     ui.label(RichText::new(&url).monospace().color(p.text));
@@ -1214,7 +1509,7 @@ impl DownweaveApp {
                         ui.ctx().copy_text(token.clone());
                     }
                     if widgets::button(ui, ButtonKind::Ghost, Some(Icon::Refresh), "Renew", true, &p)
-                        .on_hover_text("Create a new token; clients need the new one")
+                        .tip("Create a new token; clients need the new one")
                         .clicked()
                     {
                         draft.mcp_token = Some(random_token());
@@ -1296,13 +1591,13 @@ impl DownweaveApp {
             (ApiState::Disabled, _) => (
                 p.yellow,
                 "Browser integration is off".into(),
-                "Turn on \u{201c}Take over browser downloads\u{201d} below and click Save.".into(),
+                "Turn on \u{201c}Take over browser downloads\u{201d} below.".into(),
             ),
             (ApiState::Failed(e), _) => (
                 p.red,
                 "The browser can't reach Downweave".into(),
                 format!(
-                    "Downweave could not listen on {e}. Another program probably uses this port: choose a different port below, click Save, and enter the same port in the extension's popup."
+                    "Downweave could not listen on {e}. Another program probably uses this port: choose a different port under More browser options below, and enter the same port in the extension's popup."
                 ),
             ),
             (ApiState::Listening(_), Some(x)) if x.seen_secs < 150 => {
@@ -1382,7 +1677,7 @@ impl DownweaveApp {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(browser.page()).monospace().color(p.text_dim));
                 if widgets::button(ui, ButtonKind::Ghost, Some(Icon::Copy), "Copy address", true, &p)
-                    .on_hover_text("Browsers don't let other apps open this page. Paste it into the address bar.")
+                    .tip("Browsers don't let other apps open this page. Paste it into the address bar.")
                     .clicked()
                 {
                     ui.ctx().copy_text(browser.page().to_owned());
@@ -1465,7 +1760,7 @@ fn step(ui: &mut Ui, p: &Palette, n: &mut usize, text: &str, add: impl FnOnce(&m
     ui.horizontal_top(|ui| {
         let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
         ui.painter().circle_filled(r.center(), 11.0, p.accent.gamma_multiply(if p.dark { 0.2 } else { 0.12 }));
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, n.to_string(), FontId::new(12.0, theme::semi()), p.accent);
+        ui.painter().say(r.center(), Align2::CENTER_CENTER, n.to_string(), FontId::new(12.0, theme::semi()), p.accent);
         ui.add_space(4.0);
         ui.vertical(|ui| {
             ui.add(egui::Label::new(RichText::new(text).color(p.text)).wrap());
@@ -1486,11 +1781,13 @@ fn restore_section(draft: &mut Config, tab: Tab) {
             clipboard_monitor,
             capture_dialog,
             progress_window,
+            completion_dialog,
             close_action,
+            keep_awake,
             minimize_to_tray
         ),
-        Tab::Notifications => reset!(completion_dialog, completion_sound, notifications),
-        Tab::Appearance => reset!(theme, accent, ui_scale, compact_rows, card_view, system_title_bar),
+        Tab::Notifications => reset!(completion_sound, notifications),
+        Tab::Appearance => reset!(theme, accent, language, ui_scale, compact_rows, card_view, system_title_bar),
         Tab::Connection => reset!(
             use_recycle_bin,
             mark_from_internet,
@@ -1507,7 +1804,16 @@ fn restore_section(draft: &mut Config, tab: Tab) {
             on_complete_command
         ),
         Tab::Network => {
-            reset!(connect_timeout_secs, read_timeout_secs, max_redirects, user_agent, proxy, http1_only, insecure_tls)
+            reset!(
+                connect_timeout_secs,
+                read_timeout_secs,
+                max_redirects,
+                user_agent,
+                proxy,
+                http1_only,
+                insecure_tls,
+                peer_sharing
+            )
         }
         Tab::Scheduler => {
             for queue in &mut draft.queues {
@@ -1522,9 +1828,94 @@ fn restore_section(draft: &mut Config, tab: Tab) {
     }
 }
 
+/// Buttons that fill in the "Run a program" box: pick the program, add what it needs.
+fn command_helpers(ui: &mut Ui, p: &Palette, command: &mut Option<String>) {
+    if collecting() {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(4.0);
+        if widgets::button(ui, ButtonKind::Ghost, Some(Icon::FolderOpen), "Choose program\u{2026}", true, p).clicked() {
+            let mut dialog = rfd::FileDialog::new();
+            if cfg!(windows) {
+                dialog = dialog.add_filter("Programs", &["exe"]);
+            }
+            if let Some(path) = dialog.pick_file() {
+                *command = Some(format!("\"{}\" \"{{path}}\"", path.display()));
+            }
+        }
+        let ready = command.is_some();
+        ui.label(RichText::new("Insert").size(12.0).color(p.text_dim));
+        for (label, code) in
+            [("File", "\"{path}\""), ("Folder", "\"{dir}\""), ("File name", "\"{name}\""), ("Link", "\"{url}\"")]
+        {
+            if widgets::button(ui, ButtonKind::Ghost, None, label, ready, p).clicked()
+                && let Some(c) = command
+            {
+                *c = format!("{} {code}", c.trim_end());
+            }
+        }
+    });
+}
+
+/// "Test" for the proxy, with the answer beside it.
+fn proxy_test(ui: &mut Ui, p: &Palette, proxy: Option<&str>) {
+    type Answer = std::sync::Arc<std::sync::Mutex<Option<Result<(), String>>>>;
+    let Some(proxy) = proxy.filter(|_| !collecting()).map(|s| s.trim().to_owned()) else { return };
+    let id = egui::Id::unique("downweave-proxy-test");
+    // An answer belongs to the address it was asked for.
+    let running: Option<(String, Answer)> =
+        ui.data(|d| d.get_temp(id)).filter(|(asked, _): &(String, Answer)| *asked == proxy);
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(4.0);
+        let answer = running.map(|(_, a)| a.lock().unwrap_or_else(|e| e.into_inner()).clone());
+        let busy = matches!(answer, Some(None));
+        if widgets::button(ui, ButtonKind::Ghost, None, "Test proxy", !busy, p).clicked() {
+            let slot = Answer::default();
+            ui.data_mut(|d| d.insert_temp(id, (proxy.clone(), slot.clone())));
+            let ctx = ui.ctx().clone();
+            std::thread::spawn(move || {
+                let result = downweave_core::util::check_proxy(&proxy);
+                *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
+                ctx.request_repaint();
+            });
+        }
+        let (text, color) = match answer {
+            None => return,
+            Some(None) => ("Testing\u{2026}".to_owned(), p.text_dim),
+            Some(Some(Ok(()))) => ("The proxy answers".to_owned(), p.green),
+            Some(Some(Err(why))) => (why, p.red),
+        };
+        ui.add(egui::Label::new(RichText::new(text).size(12.0).color(color)).wrap());
+    });
+}
+
 #[cfg(test)]
 mod section_tests {
     use super::*;
+
+    #[test]
+    fn names_come_before_help_texts() {
+        let entry =
+            |label: &str, help: &str| Entry { tab: Tab::General, label: label.into(), help: help.into(), fold: false };
+        let all = [entry("Mark files", "before a program runs"), entry("Run a program", ""), entry("Theme", "dark")];
+        let names = |needle| find_settings(&all, needle).iter().map(|e| e.label.clone()).collect::<Vec<_>>();
+        assert_eq!(names("run a program"), ["Run a program", "Mark files"]);
+        assert_eq!(names("dark"), ["Theme"]);
+        assert!(names("proxy").is_empty());
+    }
+
+    #[test]
+    fn times_are_read_as_people_write_them() {
+        for (text, minute) in
+            [("9", 540), ("9:30", 570), ("21.30", 1290), ("9 pm", 1260), ("12am", 0), ("12 pm", 720), ("00:00", 0)]
+        {
+            assert_eq!(parse_time(text), Some(minute), "{text}");
+        }
+        for text in ["", "24", "9:60", "13 pm", "noon", "9:"] {
+            assert_eq!(parse_time(text), None, "{text}");
+        }
+    }
 
     #[test]
     fn restoring_appearance_preserves_network_and_queues() {

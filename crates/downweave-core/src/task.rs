@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
+use reqwest::Client;
 use reqwest::header::{self, HeaderMap, HeaderName, HeaderValue};
-use reqwest::{Client, StatusCode};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use url::Url;
@@ -31,7 +31,13 @@ pub(crate) trait Hooks: Send + Sync + 'static {
     fn on_probe(&self, probe: &Probe) -> PathBuf;
     fn on_status(&self, status: Status);
     fn on_notice(&self, _message: &str) {}
+    /// Looks for the paired computer that should help, if one was chosen.
+    fn find_helper(&self) -> Option<HelperSearch> {
+        None
+    }
 }
+
+pub(crate) type HelperSearch = std::pin::Pin<Box<dyn Future<Output = Result<crate::pair::PeerLink, Error>> + Send>>;
 
 /// Live state of a running download, read by the engine's sampler.
 pub(crate) struct Shared {
@@ -59,7 +65,26 @@ pub(crate) struct Shared {
     /// Wakes the task when `desired_connections` changed or a lane was
     /// switched back on, so it can start connections right away.
     pub resized: tokio::sync::Notify,
+    /// Data arrives again after network trouble: waiting connections retry now.
+    pub recovered: tokio::sync::Notify,
+    /// Network trouble hit while no other connection was getting data either.
+    pub outage: AtomicBool,
+    /// Someone plays the file while it arrives: the byte the player needs next.
+    pub play_head: AtomicU64,
+    /// When the player last asked, in Unix seconds; see [`Shared::playhead`].
+    pub play_seen: AtomicU64,
+    /// Goes up when the player jumped: connections drop what they fetch and
+    /// go where it is now.
+    pub play_epoch: AtomicUsize,
 }
+
+/// After this long without a request, a player no longer steers the download.
+const PLAY_IDLE_SECS: u64 = 20;
+/// A connection this close before the playhead stays: it gets there soonest.
+const PLAY_NEAR: u64 = 2 << 20;
+/// Written this often while someone plays the file, so a slow connection
+/// doesn't keep them waiting for a full [`WRITE_BUFFER`].
+const PLAY_BUFFER: usize = 64 * 1024;
 
 impl Shared {
     pub fn new(speed_limit: u64) -> Self {
@@ -78,6 +103,29 @@ impl Shared {
             desired_connections: AtomicUsize::new(0),
             workers: AtomicUsize::new(0),
             resized: tokio::sync::Notify::new(),
+            recovered: tokio::sync::Notify::new(),
+            outage: AtomicBool::new(false),
+            play_head: AtomicU64::new(0),
+            play_seen: AtomicU64::new(0),
+            play_epoch: AtomicUsize::new(0),
+        }
+    }
+
+    /// Where a player is, while one is active.
+    fn playhead(&self) -> Option<u64> {
+        let seen = self.play_seen.load(Ordering::Relaxed);
+        (util::now_unix() < seen + PLAY_IDLE_SECS).then(|| self.play_head.load(Ordering::Relaxed))
+    }
+
+    /// The player needs the bytes from `at` on; `jump` when they are neither
+    /// there nor on their way.
+    pub fn play_from(&self, at: u64, jump: bool) {
+        self.play_head.store(at, Ordering::Relaxed);
+        self.play_seen.store(util::now_unix(), Ordering::Relaxed);
+        if jump {
+            self.play_epoch.fetch_add(1, Ordering::Relaxed);
+            // With idle connections gone, start some to fetch it.
+            self.resized.notify_one();
         }
     }
 
@@ -326,6 +374,7 @@ async fn run_inner(job: &Job, force_single_stream: bool) -> Result<Outcome, Erro
         lanes,
         default_route: AtomicBool::new(false),
         stop: job.cancel.child_token(),
+        since: Instant::now(),
         min_split,
         max_retries: job.config.max_retries,
         read_timeout: Duration::from_secs(job.config.read_timeout_secs),
@@ -458,7 +507,7 @@ fn is_stray_web_page(part: &Path, dest: &Path) -> bool {
 }
 
 /// Whether a link points at this very computer.
-fn is_this_computer(url: &url::Url) -> bool {
+pub(crate) fn is_this_computer(url: &url::Url) -> bool {
     match url.host() {
         Some(url::Host::Domain(d)) => d.eq_ignore_ascii_case("localhost"),
         Some(url::Host::Ipv4(a)) => a.is_loopback(),
@@ -586,7 +635,7 @@ pub(crate) fn without_credentials(mut headers: HeaderMap) -> HeaderMap {
     headers
 }
 
-fn build_headers(pairs: &[(String, String)]) -> HeaderMap {
+pub(crate) fn build_headers(pairs: &[(String, String)]) -> HeaderMap {
     let mut map = HeaderMap::new();
     for (k, v) in pairs {
         if let (Ok(k), Ok(v)) =
@@ -603,7 +652,18 @@ fn fallback(job: &Job) -> Option<Url> {
     job.options.fallback_url.as_deref().and_then(|u| Url::parse(u).ok()).filter(|u| *u != job.url)
 }
 
+/// Quick tries at first contact while the engine can come back to it later.
+const PROBE_RETRIES: u32 = 2;
+/// Longest wait a server can ask for while the download keeps its slot.
+const PROBE_WAIT_SECS: u64 = 5;
+
+/// Asks the server about the file. With automatic retries on, a server that
+/// can't be reached fails after a few seconds: the download then waits outside
+/// the queue's slots, with its reason shown, and the next one gets its turn.
 async fn probe_with_retry(job: &Job, url: &Url, headers: &HeaderMap) -> Result<Probe, Error> {
+    let comes_back = job.config.auto_retry > 0;
+    let retries = if comes_back { job.config.max_retries.min(PROBE_RETRIES) } else { job.config.max_retries };
+    job.shared.retry_limit.store(retries as usize, Ordering::Relaxed);
     let mut attempt = 0;
     loop {
         let result = tokio::select! {
@@ -614,8 +674,16 @@ async fn probe_with_retry(job: &Job, url: &Url, headers: &HeaderMap) -> Result<P
             r = tokio::time::timeout(Duration::from_secs(job.config.read_timeout_secs), probe::probe(&job.client, url, headers)) => r.unwrap_or(Err(Error::Timeout)),
         };
         match result {
-            Ok(p) => return Ok(p),
-            Err(e) if e.is_retryable() && attempt < job.config.max_retries => {
+            Ok(p) => {
+                job.shared.retry_attempt.store(0, Ordering::Relaxed);
+                job.shared.retry_limit.store(job.config.max_retries as usize, Ordering::Relaxed);
+                return Ok(p);
+            }
+            Err(e)
+                if e.is_retryable()
+                    && attempt < retries
+                    && !(comes_back && (e == Error::Timeout || e.retry_after() > Some(PROBE_WAIT_SECS))) =>
+            {
                 attempt += 1;
                 job.shared.retry_attempt.store(attempt as usize, Ordering::Relaxed);
                 job.shared.retrying.fetch_add(1, Ordering::Relaxed);
@@ -667,6 +735,7 @@ struct WorkerCtx {
     /// its internet): connections leave through the system's default route.
     default_route: AtomicBool,
     stop: CancellationToken,
+    since: Instant,
     min_split: u64,
     max_retries: u32,
     read_timeout: Duration,
@@ -782,9 +851,26 @@ enum Flow {
     Retire,
     /// Its lane was switched off: it carries on over another one.
     LaneOff,
+    /// A player jumped elsewhere: its bytes come first.
+    Play,
 }
 
 impl WorkerCtx {
+    fn claim(&self) -> Option<usize> {
+        let mut table = self.table();
+        if let Some(head) = self.shared.playhead().filter(|_| self.ranged) {
+            // About two seconds of work each: the connections then fill the
+            // stretch right after the playhead together, however slow one is.
+            let moved = self.shared.transferred.load(Ordering::Relaxed) as f64;
+            let each = moved / self.since.elapsed().as_secs_f64().max(0.5) / table.active().max(1) as f64;
+            let chunk = ((each * 2.0) as u64).clamp(128 << 10, 8 << 20);
+            if let Some(i) = table.claim_from(head, chunk) {
+                return Some(i);
+            }
+        }
+        table.claim(self.min_split)
+    }
+
     /// Whether this connection should stop because the user lowered the
     /// connection count. Connections on the lanes with the most of them go
     /// first, so the remaining ones stay spread over every link. Takes its
@@ -825,8 +911,10 @@ async fn work(ctx: &Arc<WorkerCtx>, lane: &mut usize, flow: &mut Flow) -> Result
             *flow = Flow::Retire;
             return Ok(());
         }
-        let Some(idx) = ctx.table().claim(ctx.min_split) else { return Ok(()) };
+        let Some(idx) = ctx.claim() else { return Ok(()) };
         let mut attempt = 0;
+        // Bytes of the whole download at this connection's last failure.
+        let mut moved_by = u64::MAX;
         loop {
             if !ctx.lanes[*lane].stat.is_alive() {
                 let next = ctx.alive_lane(*lane);
@@ -849,22 +937,29 @@ async fn work(ctx: &Arc<WorkerCtx>, lane: &mut usize, flow: &mut Flow) -> Result
                     *flow = Flow::Run;
                     attempt = 0;
                 }
+                Err(Error::Cancelled) if *flow == Flow::Play && !ctx.stop.is_cancelled() => {
+                    *flow = Flow::Run;
+                    ctx.table().release(idx);
+                    break; // the outer loop claims what the player needs
+                }
                 Err(Error::Cancelled) => {
                     ctx.table().release(idx);
                     return Ok(());
                 }
-                Err(e) if this.mirror_url.is_none() && ctx.link_expired(&e) => match ctx.relink(&url).await {
-                    Ok(()) => {} // try again with the fresh link
-                    Err(Error::Cancelled) => {
-                        ctx.table().release(idx);
-                        return Ok(());
+                Err(e) if this.mirror_url.is_none() && this.helper.is_none() && ctx.link_expired(&e) => {
+                    match ctx.relink(&url).await {
+                        Ok(()) => {} // try again with the fresh link
+                        Err(Error::Cancelled) => {
+                            ctx.table().release(idx);
+                            return Ok(());
+                        }
+                        Err(fresh) => {
+                            ctx.table().release(idx);
+                            // The original error explains more than a failed second look.
+                            return Err(if fresh.is_retryable() { e } else { fresh });
+                        }
                     }
-                    Err(fresh) => {
-                        ctx.table().release(idx);
-                        // The original error explains more than a failed second look.
-                        return Err(if fresh.is_retryable() { e } else { fresh });
-                    }
-                },
+                }
                 Err(e) => {
                     let progressed = ctx.table().segments[idx].written > before;
                     if progressed {
@@ -892,7 +987,11 @@ async fn work(ctx: &Arc<WorkerCtx>, lane: &mut usize, flow: &mut Flow) -> Result
                     // Servers that cap connections per client stall or reject the
                     // extra ones. If this connection keeps failing while siblings
                     // are healthy, bow out; they will steal its range.
-                    if !progressed && attempt >= 2 {
+                    // In an outage nobody is, so everyone stays and waits.
+                    let moved = ctx.shared.transferred.load(Ordering::Relaxed);
+                    let siblings_healthy = moved > moved_by;
+                    moved_by = moved;
+                    if !progressed && attempt >= 2 && siblings_healthy {
                         let mut t = ctx.table();
                         if t.active() > 1 {
                             t.release(idx);
@@ -902,7 +1001,16 @@ async fn work(ctx: &Arc<WorkerCtx>, lane: &mut usize, flow: &mut Flow) -> Result
                     attempt += 1;
                     ctx.shared.retry_attempt.fetch_max(attempt as usize, Ordering::Relaxed);
                     ctx.shared.retrying.fetch_add(1, Ordering::Relaxed);
-                    let waited = backoff(attempt, e.retry_after(), &ctx.stop).await;
+                    // After an outage, the first connection that gets through
+                    // tells the others, so the speed is back at once.
+                    let outage = !siblings_healthy && matches!(e, Error::Network(_) | Error::Timeout);
+                    if outage {
+                        ctx.shared.outage.store(true, Ordering::Relaxed);
+                    }
+                    let waited = tokio::select! {
+                        w = backoff(attempt, e.retry_after(), &ctx.stop) => w,
+                        () = ctx.shared.recovered.notified(), if outage => Ok(()),
+                    };
                     ctx.shared.retrying.fetch_sub(1, Ordering::Relaxed);
                     if waited.is_err() {
                         ctx.table().release(idx);
@@ -936,6 +1044,7 @@ async fn fetch_segment(
     if offset >= end {
         return Ok(());
     }
+    let epoch = ctx.shared.play_epoch.load(Ordering::Relaxed);
 
     let _permits = ctx.connection_budget.acquire(url, &ctx.stop).await?;
     let mut stream: ftp::ByteStream = if url.scheme() == "ftp" {
@@ -963,6 +1072,9 @@ async fn fetch_segment(
             Ok(Some(Err(e))) => break Err(e),
             Ok(Some(Ok(chunk))) => chunk,
         };
+        if ctx.shared.outage.load(Ordering::Relaxed) && ctx.shared.outage.swap(false, Ordering::Relaxed) {
+            ctx.shared.recovered.notify_waiters();
+        }
         // Speed limits may make this wait a while; pausing must not.
         tokio::select! {
             biased;
@@ -988,7 +1100,8 @@ async fn fetch_segment(
         lane.link.bytes.fetch_add(take as u64, Ordering::Relaxed);
         buf.extend_from_slice(&chunk[..take]);
 
-        if buf.len() >= WRITE_BUFFER || reached_end {
+        let enough = if ctx.shared.playhead().is_some() { PLAY_BUFFER } else { WRITE_BUFFER };
+        if buf.len() >= enough || reached_end {
             let len = buf.len() as u64;
             match flush(ctx, idx, buf_offset, std::mem::take(&mut buf)).await {
                 Ok(b) => {
@@ -1010,6 +1123,17 @@ async fn fetch_segment(
             if ctx.should_retire(lane_idx) {
                 *flow = Flow::Retire;
                 break Err(Error::Cancelled);
+            }
+            if ctx.shared.play_epoch.load(Ordering::Relaxed) != epoch {
+                let head = ctx.shared.play_head.load(Ordering::Relaxed);
+                let (at, end) = {
+                    let t = ctx.table();
+                    (t.segments[idx].cursor(), t.segments[idx].end)
+                };
+                if !(at <= head && head < end && head - at < PLAY_NEAR) {
+                    *flow = Flow::Play;
+                    break Err(Error::Cancelled);
+                }
             }
         }
     };
@@ -1033,6 +1157,16 @@ async fn fetch_segment(
 
 /// Sends the ranged request for a segment and checks the answer.
 async fn open_http(ctx: &WorkerCtx, lane: &Lane, url: &Url, offset: u64, end: u64) -> Result<ftp::ByteStream, Error> {
+    if let Some(helper) = &lane.helper {
+        // It follows the original link itself: a signed redirect may only work here.
+        let headers = ctx.headers_for(&ctx.origin);
+        let part = (offset, end, ctx.total.unwrap_or(end));
+        return tokio::select! {
+            biased;
+            _ = ctx.stop.cancelled() => Err(Error::Cancelled),
+            r = helper.fetch(&ctx.origin, &headers, part, ctx.etag.clone()) => r,
+        };
+    }
     let mut req = ctx.lane_client(lane).get(url.clone()).headers(ctx.headers_for(url));
     if ctx.ranged {
         req = req.header(header::RANGE, format!("bytes={offset}-{}", end - 1));
@@ -1045,32 +1179,9 @@ async fn open_http(ctx: &WorkerCtx, lane: &Lane, url: &Url, offset: u64, end: u6
         _ = ctx.stop.cancelled() => return Err(Error::Cancelled),
         r = tokio::time::timeout(ctx.header_timeout, req.send()) => r.map_err(|_| Error::Timeout)??,
     };
-    let status = resp.status();
     if ctx.ranged {
-        match status {
-            StatusCode::PARTIAL_CONTENT => {
-                let start = resp
-                    .headers()
-                    .get(header::CONTENT_RANGE)
-                    .and_then(|v| v.to_str().ok())
-                    .and_then(probe::parse_content_range_start);
-                if start != Some(offset) {
-                    return Err(Error::RangeIgnored);
-                }
-                let total = resp
-                    .headers()
-                    .get(header::CONTENT_RANGE)
-                    .and_then(|v| v.to_str().ok())
-                    .and_then(probe::parse_content_range_total);
-                if total != ctx.total {
-                    return Err(Error::RemoteChanged);
-                }
-            }
-            StatusCode::OK if ctx.etag.is_some() => return Err(Error::RemoteChanged),
-            StatusCode::OK => return Err(Error::RangeIgnored),
-            _ => return Err(probe::http_error(&resp)),
-        }
-    } else if !status.is_success() {
+        crate::ranged::check_range(&resp, offset, ctx.total, ctx.etag.is_some())?;
+    } else if !resp.status().is_success() {
         return Err(probe::http_error(&resp));
     }
 
@@ -1099,6 +1210,8 @@ pub(crate) struct Lane {
     pub link: Arc<Link>,
     /// `None` for the file's own address (which may be refreshed), otherwise a mirror.
     pub mirror_url: Option<Url>,
+    /// Another computer of the user that fetches for this one.
+    pub helper: Option<crate::pair::PeerLink>,
     pub stat: Arc<LaneStat>,
 }
 
@@ -1149,7 +1262,30 @@ async fn build_lanes(job: &Job, probe: &Probe, headers: &HeaderMap, ranged: bool
                 stat: Arc::new(LaneStat::new(&link.label, &host, source.is_some())),
                 link: Arc::clone(link),
                 mirror_url: source.clone(),
+                helper: None,
             });
+        }
+    }
+    if ranged
+        && matches!(probe.final_url.scheme(), "http" | "https")
+        && let Some(search) = job.hooks.find_helper()
+    {
+        let found = tokio::select! {
+            _ = job.cancel.cancelled() => return lanes,
+            found = search => found,
+        };
+        match found {
+            Ok(helper) => {
+                let host = probe.final_url.host_str().unwrap_or("").to_lowercase();
+                lanes.push(Lane {
+                    stat: Arc::new(LaneStat::new(&helper.name, &host, false)),
+                    // Not one of this computer's ways out: it has no limit or address here.
+                    link: Arc::new(Link::new(helper.name.clone(), None, job.client.clone(), 0)),
+                    mirror_url: None,
+                    helper: Some(helper),
+                });
+            }
+            Err(e) => job.hooks.on_notice(&format!("Downloading without the other computer. {e}")),
         }
     }
     lanes

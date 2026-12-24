@@ -8,10 +8,11 @@ use std::sync::{Arc, Mutex};
 
 use downweave_core::util::format_bytes;
 use downweave_core::{DupGroup, Leftover, LinkInfo, NewDownload};
-use egui::{Margin, RichText, Ui};
+use egui::{Margin, Ui};
 
 use crate::app::DownweaveApp;
 use crate::icons::Icon;
+use crate::lang::{Hint, RichText};
 use crate::widgets::{self, ButtonKind, part};
 
 /// A background job's result, filled in when it ends.
@@ -160,8 +161,9 @@ impl DownweaveApp {
                     widgets::file_row(ui, f, &p, |ui| {
                         let key = format!("dup:{}", f.display());
                         let armed = t.confirm.as_deref() == Some(key.as_str());
+                        let sure = if self.cfg.use_recycle_bin { "Move to Recycle Bin?" } else { "Delete for good?" };
                         let (label, kind) =
-                            if armed { ("Really delete?", ButtonKind::Danger) } else { ("Delete", ButtonKind::Tool) };
+                            if armed { (sure, ButtonKind::Danger) } else { ("Delete", ButtonKind::Tool) };
                         if widgets::button(ui, kind, Some(Icon::Trash), label, g.files.len() > 1, &p).clicked() {
                             if armed {
                                 delete = Some(f.clone());
@@ -180,13 +182,14 @@ impl DownweaveApp {
             }
             if let Some(path) = delete {
                 t.confirm = None;
-                match std::fs::remove_file(&path) {
-                    Ok(()) => {
+                match downweave_core::util::delete_file(&path, self.cfg.use_recycle_bin) {
+                    Ok(restorable) => {
                         for g in groups.iter_mut() {
                             g.files.retain(|f| f != &path);
                         }
                         groups.retain(|g| g.files.len() > 1);
-                        t.message = Some((format!("Deleted {}", path.display()), true));
+                        let how = if restorable { "Moved to the Recycle Bin" } else { "Deleted for good" };
+                        t.message = Some((format!("{how}: {}", path.display()), true));
                     }
                     Err(e) => t.message = Some((format!("Could not delete: {e}"), false)),
                 }
@@ -277,7 +280,7 @@ impl DownweaveApp {
             ui.add_space(4.0);
             ui.add(
                 widgets::input_multiline(&mut t.links)
-                    .hint_text("One link per line")
+                    .hint("One link per line")
                     .desired_rows(3)
                     .desired_width(f32::INFINITY),
             );
@@ -285,8 +288,9 @@ impl DownweaveApp {
             let links = downweave_core::util::split_links(&t.links)
                 .into_iter()
                 .filter(|l| l.starts_with("http://") || l.starts_with("https://") || l.starts_with("ftp://"))
-                .take(200)
                 .collect::<Vec<_>>();
+            let over = links.len().saturating_sub(200);
+            let links = &links[..links.len() - over];
             ui.horizontal_wrapped(|ui| {
                 if widgets::button(ui, ButtonKind::Ghost, Some(Icon::CheckCircle), "Check", !links.is_empty(), &p)
                     .clicked()
@@ -303,8 +307,8 @@ impl DownweaveApp {
                                 engine.check_link(&link, &Default::default()),
                             )
                             .await
-                            .map_err(|_| "no answer in time".to_owned())
-                            .and_then(|r| r.map_err(|e| e.to_string()));
+                            .map_err(|_| "No answer in time".to_owned())
+                            .and_then(|r| r.map_err(|e| crate::table::plain_error(&e.to_string())));
                             results.lock_ok()[i].1 = Some(r);
                             ctx.request_repaint();
                         });
@@ -312,9 +316,13 @@ impl DownweaveApp {
                     t.checks = Some(results);
                 }
                 ui.label(
-                    RichText::new(format!("{} link{}", links.len(), if links.len() == 1 { "" } else { "s" }))
-                        .size(12.0)
-                        .color(p.text_dim),
+                    RichText::new(if over > 0 {
+                        format!("The first 200 links; {over} more are left out")
+                    } else {
+                        format!("{} link{}", links.len(), if links.len() == 1 { "" } else { "s" })
+                    })
+                    .size(12.0)
+                    .color(p.text_dim),
                 );
             });
             let Some(checks) = &t.checks else { return };
@@ -391,7 +399,8 @@ impl DownweaveApp {
                     }
                 }
                 if widgets::button(ui, ButtonKind::Ghost, Some(Icon::Import), "Restore settings…", true, &p).clicked()
-                    && let Some(src) = rfd::FileDialog::new().add_filter("Backup", &["zip"]).pick_file()
+                    && let Some(src) =
+                        rfd::FileDialog::new().add_filter("Downweave backup", &["zip", "json"]).pick_file()
                 {
                     match self.engine.import_settings(&src) {
                         Ok(()) => {
@@ -401,7 +410,7 @@ impl DownweaveApp {
                         Err(e) => t.say(format!("Could not restore: {e}"), false),
                     }
                 }
-                if widgets::button(ui, ButtonKind::Ghost, Some(Icon::Info), "Make a diagnostics report", true, &p)
+                if widgets::button(ui, ButtonKind::Ghost, Some(Icon::Info), "Report for a bug or question", true, &p)
                     .clicked()
                 {
                     let engine = self.engine.clone();

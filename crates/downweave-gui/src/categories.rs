@@ -3,8 +3,9 @@
 
 use downweave_core::{Config, CustomCategory};
 
-use crate::app::{DownweaveApp, capitalize};
+use crate::app::DownweaveApp;
 use crate::icons::Icon;
+use crate::lang::{Hint, Tip};
 use crate::widgets::{self, ButtonKind};
 
 /// Creates or edits a custom category in the settings draft (applied with Save).
@@ -60,6 +61,15 @@ impl CategoryDialog {
     }
 }
 
+/// Categories people often add, one click each.
+const READY_MADE: [(&str, &str); 5] = [
+    ("Disk images", "iso, img, vhd, vhdx, dmg"),
+    ("Ebooks", "epub, mobi, azw3, fb2, djvu"),
+    ("Fonts", "ttf, otf, woff, woff2"),
+    ("Subtitles", "srt, vtt, ass, sub"),
+    ("3D and CAD", "stl, step, stp, 3mf, obj, dwg, dxf"),
+];
+
 impl DownweaveApp {
     pub fn category_dialog(&mut self, ctx: &egui::Context) {
         let Some(mut d) = self.category_dialog.take() else { return };
@@ -71,17 +81,48 @@ impl DownweaveApp {
         let modal = crate::dialogs::dialog(ctx, &p, id, width, Icon::Layers, title, |ui| {
             widgets::form_row(ui, "Name", &p, |ui| {
                 let r = ui.add(
-                    widgets::input(&mut d.name)
-                        .hint_text("e.g. Disk images, Fonts, Ebooks")
-                        .desired_width(f32::INFINITY),
+                    widgets::input(&mut d.name).hint("e.g. Disk images, Fonts, Ebooks").desired_width(f32::INFINITY),
                 );
                 if std::mem::take(&mut d.focus) {
                     r.request_focus();
                 }
             });
             widgets::form_row(ui, "Extensions", &p, |ui| {
-                ui.add(widgets::input(&mut d.extensions).hint_text("iso, img, vhdx").desired_width(f32::INFINITY));
+                ui.add(widgets::input(&mut d.extensions).hint("iso, img, vhdx").desired_width(f32::INFINITY));
             });
+            let mut list = CustomCategory::parse_extensions(&d.extensions);
+            if !list.is_empty() {
+                let mut remove = None;
+                widgets::form_area(ui, "", &p, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+                        for (i, ext) in list.iter().enumerate() {
+                            let tag = widgets::button(ui, ButtonKind::Ghost, Some(Icon::Close), ext, true, &p);
+                            if tag.tip(format!("Remove .{ext}")).clicked() {
+                                remove = Some(i);
+                            }
+                        }
+                    });
+                });
+                if let Some(i) = remove {
+                    list.remove(i);
+                    d.extensions = list.join(", ");
+                }
+            } else if d.id.is_none() {
+                widgets::form_area(ui, "Ready-made", &p, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+                        for (name, extensions) in READY_MADE {
+                            if widgets::button(ui, ButtonKind::Ghost, None, name, true, &p).clicked() {
+                                d.extensions = extensions.into();
+                                if d.name.trim().is_empty() {
+                                    d.name = name.into();
+                                }
+                            }
+                        }
+                    });
+                });
+            }
             crate::dialogs::hint(
                 ui,
                 "Separate them with commas or spaces. These files join this category instead of a built-in one, with a folder and a sidebar entry of its own.",
@@ -93,7 +134,7 @@ impl DownweaveApp {
             crate::dialogs::footer(ui, |ui| {
                 let label = if d.id.is_some() { "Done" } else { "Add category" };
                 if widgets::button(ui, ButtonKind::Primary, Some(Icon::Check), label, true, &p).clicked()
-                    || ui.input(|i| i.key_pressed(egui::Key::Enter))
+                    || crate::dialogs::enter(ui)
                 {
                     save = true;
                 }
@@ -102,7 +143,7 @@ impl DownweaveApp {
                 }
             });
         });
-        close |= modal.should_close();
+        close |= crate::dialogs::form_closed(&modal);
         if save {
             let mut draft = self.settings_draft.take().unwrap_or_else(|| self.engine.config());
             match d.apply(&mut draft) {
@@ -125,13 +166,13 @@ impl DownweaveApp {
         else {
             return;
         };
-        let result = serde_json::to_vec_pretty(&self.engine.config())
+        let result = downweave_core::shareable_settings(&self.engine.config())
             .map_err(|e| e.to_string())
             .and_then(|json| std::fs::write(&path, json).map_err(|e| e.to_string()));
         match result {
             Ok(()) => {
                 let green = self.palette.green;
-                self.toast("Settings backed up", green);
+                self.toast("Settings backed up. Passwords and access keys are left out.", green);
             }
             Err(e) => {
                 let red = self.palette.red;
@@ -143,13 +184,8 @@ impl DownweaveApp {
     /// Loads and applies settings from a backup file; returns them for the
     /// settings page's draft.
     pub fn import_settings(&mut self, ctx: &egui::Context) -> Option<Config> {
-        let path = rfd::FileDialog::new().add_filter("Downweave settings", &["json"]).pick_file()?;
-        let result = std::fs::read(&path)
-            .map_err(|e| e.to_string())
-            .and_then(|bytes| {
-                serde_json::from_slice::<Config>(&bytes).map_err(|e| format!("not a Downweave settings file ({e})"))
-            })
-            .and_then(|config| self.engine.update_config(config).map_err(|e| capitalize(&e.to_string())));
+        let path = rfd::FileDialog::new().add_filter("Downweave backup", &["json", "zip"]).pick_file()?;
+        let result = self.engine.import_settings(&path).map_err(|e| e.to_string());
         match result {
             Ok(()) => {
                 self.apply_appearance(ctx);

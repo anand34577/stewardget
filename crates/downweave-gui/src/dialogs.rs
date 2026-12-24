@@ -6,9 +6,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use downweave_core::util::{expand_pattern, format_bytes, parse_size};
-use egui::{Align, Color32, CornerRadius, Frame, Layout, Margin, RichText, Stroke, Ui};
+use downweave_core::util::{expand_pattern, format_bytes};
+use egui::{Align, Color32, CornerRadius, Frame, Layout, Margin, Stroke, Ui};
 
+use crate::lang::{Hint, RichText, Tip};
 use crate::table::free_space;
 use downweave_core::{
     Checksum, Config, DownloadId, DownloadOptions, DownloadView, ExistingFile, LinkInfo, MAIN_QUEUE, NewDownload,
@@ -114,7 +115,7 @@ pub(crate) fn hint(ui: &mut Ui, text: impl Into<String>, color: Color32) {
 /// A switch with its explanation beside it.
 pub(crate) fn switch(ui: &mut Ui, p: &Palette, on: &mut bool, text: &str) {
     ui.horizontal(|ui| {
-        widgets::toggle(ui, on, p);
+        widgets::named(text, || widgets::toggle(ui, on, p));
         ui.label(RichText::new(text).color(p.text));
     });
 }
@@ -154,6 +155,17 @@ pub(crate) fn footer(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), add);
     });
+}
+
+/// Enter for a dialog's main button. Never while something has the keyboard
+/// focus: then Enter presses that, so Enter on Cancel cancels.
+pub(crate) fn enter(ui: &Ui) -> bool {
+    ui.input(|i| i.key_pressed(egui::Key::Enter)) && ui.memory(|m| m.focused().is_none())
+}
+
+/// Whether a form should close without saving: Esc does, a stray click beside it doesn't.
+pub(crate) fn form_closed<T>(modal: &egui::ModalResponse<T>) -> bool {
+    modal.should_close() && !modal.backdrop_response.clicked()
 }
 
 pub(crate) fn note(ui: &mut Ui, text: impl Into<String>, color: Color32) {
@@ -203,7 +215,7 @@ pub struct AddDialog {
     name: String,
     connections: usize,
     default_connections: usize,
-    limit: String,
+    limit: u64,
     checksum: String,
     referrer: String,
     headers: String,
@@ -218,9 +230,45 @@ pub struct AddDialog {
     check: Option<LinkCheck>,
     error: Option<String>,
     focus_requested: bool,
+    /// Opened by "Numbered series": explain how to write one.
+    pub series: bool,
     /// `links()` for the text it was computed from; patterns can expand to
     /// thousands of links, too many to redo every frame.
-    links_cache: Option<(String, Vec<String>, bool)>,
+    links_cache: Option<(String, Links)>,
+}
+
+/// What the text box of the Add window holds.
+#[derive(Clone, Default)]
+struct Links {
+    links: Vec<String>,
+    /// A batch pattern was expanded.
+    expanded: bool,
+    /// Pieces of text that are no links.
+    ignored: usize,
+    /// Links written more than once.
+    repeated: usize,
+}
+
+/// Whether a piece of text can be a link: it names a protocol, or starts with
+/// something like `example.com/`, `localhost:8080` or `192.168.0.2`.
+fn looks_like_link(text: &str) -> bool {
+    if text.contains("://") || text.starts_with("magnet:") {
+        return true;
+    }
+    let host = text.split(['/', '?', '#']).next().unwrap_or_default();
+    let (name, port) = host.split_once(':').unwrap_or((host, ""));
+    if !port.chars().all(|c| c.is_ascii_digit()) || name.contains('@') {
+        return false;
+    }
+    let ending = name.rsplit('.').next().unwrap_or_default();
+    let address = name.split('.').count() == 4 && name.split('.').all(|n| n.parse::<u8>().is_ok());
+    address
+        || (name == "localhost" && text.len() > name.len())
+        || (name.contains('.')
+            && !name.starts_with('.')
+            && ending.chars().count() >= 2
+            && ending.chars().all(char::is_alphabetic)
+            && name.chars().all(|c| c.is_alphanumeric() || c == '.' || c == '-'))
 }
 
 impl AddDialog {
@@ -233,7 +281,7 @@ impl AddDialog {
             name: String::new(),
             connections: config.connections,
             default_connections: config.connections,
-            limit: String::new(),
+            limit: 0,
             checksum: String::new(),
             referrer: String::new(),
             headers: String::new(),
@@ -247,51 +295,28 @@ impl AddDialog {
             check: None,
             error: None,
             focus_requested: false,
+            series: false,
             links_cache: None,
         }
     }
 
     /// Every link in the text box, with batch patterns expanded.
-    fn links(&mut self) -> (Vec<String>, bool) {
-        if let Some((text, links, expanded)) = &self.links_cache
+    fn links(&mut self) -> Links {
+        if let Some((text, links)) = &self.links_cache
             && *text == self.urls
         {
-            return (links.clone(), *expanded);
+            return links.clone();
         }
-        let (links, expanded) = self.expand_links();
-        self.links_cache = Some((self.urls.clone(), links.clone(), expanded));
-        (links, expanded)
-    }
-
-    fn expand_links(&self) -> (Vec<String>, bool) {
-        let mut out = Vec::new();
-        let mut expanded = false;
-        for token in downweave_core::util::split_links(&self.urls) {
-            let list = expand_pattern(&token, MAX_LINKS - out.len().min(MAX_LINKS));
-            expanded |= list.len() > 1;
-            out.extend(list);
-            if out.len() >= MAX_LINKS {
-                break;
-            }
-        }
-        (out, expanded)
+        let links = expand_links(&self.urls);
+        self.links_cache = Some((self.urls.clone(), links.clone()));
+        links
     }
 
     fn headers(&self) -> Result<Vec<(String, String)>, String> {
-        let mut headers = Vec::new();
-        for line in self.headers.lines().map(str::trim).filter(|l| !l.is_empty()) {
-            let (k, v) =
-                line.split_once(':').ok_or_else(|| format!("Header “{line}” must look like “Name: value”."))?;
-            headers.push((k.trim().to_owned(), v.trim().to_owned()));
-        }
-        Ok(headers)
+        parse_headers(&self.headers)
     }
 
     fn options(&self) -> Result<DownloadOptions, String> {
-        let speed_limit = match self.limit.trim() {
-            "" => 0,
-            s => parse_size(s).ok_or("Speed limit must look like 500k or 2M.")?,
-        };
         let checksum = match self.checksum.trim() {
             "" => None,
             s => Some(s.parse::<Checksum>().map_err(|e| capitalize(&e.to_string()))?),
@@ -301,7 +326,7 @@ impl AddDialog {
             file_name: None,
             directory: (dir != self.default_dir).then(|| PathBuf::from(dir)),
             connections: (self.connections != self.default_connections).then_some(self.connections),
-            speed_limit,
+            speed_limit: self.limit,
             headers: self.headers()?,
             proxy: Some(self.proxy.trim().to_owned()).filter(|p| !p.is_empty()),
             allow_empty: self.allow_empty,
@@ -313,6 +338,8 @@ impl AddDialog {
             mux: None,
             media: None,
             existing: self.existing,
+            helper: None,
+            helper_copy: false,
         })
     }
 
@@ -323,7 +350,7 @@ impl AddDialog {
         let options = self.options()?;
         let single = links.len() == 1;
         if !single && !options.mirrors.is_empty() {
-            return Err("Mirrors belong to one file. Add these links one at a time, or clear the mirrors.".into());
+            return Err("Other links belong to one file. Add these links one at a time, or clear Other links.".into());
         }
         if !single && options.checksum.is_some() {
             return Err("A checksum belongs to one file. Add these links one at a time, or clear the checksum.".into());
@@ -364,6 +391,35 @@ impl AddDialog {
     fn checked(&self) -> Option<Result<LinkInfo, String>> {
         self.check.as_ref().and_then(|c| c.result.lock_ok().clone())
     }
+}
+
+/// Whether some text holds at least one link.
+pub(crate) fn has_links(text: &str) -> bool {
+    downweave_core::util::split_links(text).iter().any(|t| looks_like_link(t))
+}
+
+fn expand_links(text: &str) -> Links {
+    let mut out = Links::default();
+    let mut seen = std::collections::HashSet::new();
+    for token in downweave_core::util::split_links(text) {
+        if !looks_like_link(&token) {
+            out.ignored += 1;
+            continue;
+        }
+        let list = expand_pattern(&token, MAX_LINKS - out.links.len().min(MAX_LINKS));
+        out.expanded |= list.len() > 1;
+        for link in list {
+            if seen.insert(link.clone()) {
+                out.links.push(link);
+            } else {
+                out.repeated += 1;
+            }
+        }
+        if out.links.len() >= MAX_LINKS {
+            break;
+        }
+    }
+    out
 }
 
 impl DownweaveApp {
@@ -410,10 +466,11 @@ impl DownweaveApp {
     pub fn add_dialog(&mut self, ctx: &egui::Context) {
         let Some(mut dialog) = self.add.take() else { return };
         let p = self.palette;
-        let (links, expanded) = dialog.links();
+        let Links { links, expanded, ignored, repeated } = dialog.links();
         // Magnet links are for a torrent client; Downweave hands them over.
         let (magnets, links): (Vec<String>, Vec<String>) = links.into_iter().partition(|l| l.starts_with("magnet:"));
         self.run_link_check(&mut dialog, (links.len() == 1).then(|| &links[0]));
+        let mut look_inside = false;
         let wanted: std::collections::HashSet<&str> = links.iter().map(String::as_str).collect();
         let existing: Vec<DownloadView> =
             self.snap.downloads.iter().filter(|d| wanted.contains(d.url.as_str())).cloned().collect();
@@ -472,9 +529,7 @@ impl DownweaveApp {
             scroll_body(ui, |ui| {
                 let urls = ui.add(
                     widgets::input_multiline(&mut dialog.urls)
-                        .hint_text(
-                            "Paste one or more links, one per line.\nTip: img[001-120].jpg adds a numbered series.",
-                        )
+                        .hint("Paste one or more links, one per line.\nTip: photo[001-120].jpg adds a numbered series.")
                         .desired_rows(2)
                         .desired_width(f32::INFINITY),
                 );
@@ -482,14 +537,29 @@ impl DownweaveApp {
                     urls.request_focus();
                     dialog.focus_requested = true;
                 }
+                if dialog.series {
+                    note(
+                        ui,
+                        "Paste the link of one file, then put the number that changes in brackets, from the first to the last: photo[001-120].jpg stands for 120 files.",
+                        p.text_dim,
+                    );
+                }
                 let n = links.len();
-                if n > 1 || expanded {
-                    let mut text = format!("{n} links");
+                if n == 0 && magnets.is_empty() && !dialog.urls.trim().is_empty() {
+                    note(ui, "That isn't a link. A link looks like https://example.com/file.zip", p.yellow);
+                } else if n > 1 || expanded || ignored > 0 || repeated > 0 {
+                    let mut text = if n == 1 { "1 link".to_owned() } else { format!("{n} links") };
                     if expanded {
-                        text.push_str(" (batch pattern expanded)");
+                        text.push_str(" from a numbered series");
                     }
                     if n >= MAX_LINKS {
-                        text.push_str(&format!(" — limited to {MAX_LINKS}"));
+                        text.push_str(&format!(" (at most {MAX_LINKS} at once; the rest is left out)"));
+                    }
+                    if repeated > 0 {
+                        text.push_str(&format!(" · {repeated} repeated, added once"));
+                    }
+                    if ignored > 0 {
+                        text.push_str(" · other text is ignored");
                     }
                     note(ui, text, p.text_dim);
                 }
@@ -520,7 +590,7 @@ impl DownweaveApp {
 
                 // Link info, as reported by the server.
                 if n == 1 {
-                    self.link_card(ui, &dialog);
+                    look_inside |= self.link_card(ui, &dialog);
                 }
 
                 // Duplicates.
@@ -536,7 +606,10 @@ impl DownweaveApp {
                             widgets::segmented(
                                 ui,
                                 &mut dialog.duplicates,
-                                &[(Duplicates::Skip, "Skip them"), (Duplicates::AddAgain, "Download again")],
+                                &[
+                                    (Duplicates::Skip, if existing.len() == 1 { "Skip it" } else { "Skip them" }),
+                                    (Duplicates::AddAgain, "Download again"),
+                                ],
                                 &p,
                             );
                             if existing.len() == 1
@@ -564,7 +637,7 @@ impl DownweaveApp {
                         let mut choice = dialog.existing.unwrap_or(default_existing);
                         ui.horizontal_wrapped(|ui| {
                             if widgets::button(ui, ButtonKind::Ghost, Some(Icon::FolderOpen), "Open existing", true, &p)
-                                .on_hover_text("Show the file in its folder and cancel this download")
+                                .tip("Show the file in its folder and cancel this download")
                                 .clicked()
                             {
                                 open_existing = Some(path.clone());
@@ -607,10 +680,31 @@ impl DownweaveApp {
                 widgets::form_row(ui, "Save to", &p, |ui| {
                     widgets::folder_field(ui, &mut dialog.dir, &config.recent_dirs, &p);
                 });
+                if dialog.dir.trim() == dialog.default_dir
+                    && let Some(link) = links.first()
+                    && let Some(folder) = self.site_folder_offer(ui, link, &dialog.dir, widgets::FORM_LABEL_W)
+                {
+                    dialog.dir = folder;
+                }
                 let size = match dialog.checked() {
                     Some(Ok(info)) => info.size,
                     _ => None,
                 };
+                // Unless a folder was picked, each kind of file goes to a folder of its own: say which.
+                if dialog.dir.trim() == dialog.default_dir
+                    && (config.auto_categorize || !config.category_dirs.is_empty())
+                {
+                    let named = if dialog.name.trim().is_empty() { detected.as_str() } else { dialog.name.trim() };
+                    if n > 1 {
+                        hint(ui, "Each file goes to the folder of its category, such as Video or Music.", p.text_dim);
+                    } else if !named.is_empty() {
+                        let folder = self.engine.folder_for(named);
+                        if folder != std::path::Path::new(dialog.dir.trim()) {
+                            let inside = folder.strip_prefix(dialog.dir.trim()).unwrap_or(&folder);
+                            hint(ui, format!("This file goes to the folder {}", inside.display()), p.text_dim);
+                        }
+                    }
+                }
                 if let Some(free) = free_space(std::path::Path::new(dialog.dir.trim())) {
                     {
                         let short = size.is_some_and(|s| s > free);
@@ -625,21 +719,18 @@ impl DownweaveApp {
                 widgets::form_row(ui, "File name", &p, |ui| {
                     let hint = match n {
                         0 | 1 if !detected.is_empty() => detected.clone(),
-                        0 | 1 => "detected automatically".to_owned(),
-                        _ => "automatic for multiple links".to_owned(),
+                        0 | 1 => "filled in automatically".to_owned(),
+                        _ => "each file keeps its own name".to_owned(),
                     };
-                    ui.add_enabled(
-                        n <= 1,
-                        widgets::input(&mut dialog.name).hint_text(hint).desired_width(f32::INFINITY),
-                    );
+                    ui.add_enabled(n <= 1, widgets::input(&mut dialog.name).hint(hint).desired_width(f32::INFINITY));
                 });
                 widgets::form_row(ui, "Queue", &p, |ui| {
                     widgets::dropdown(&p, "add-queue")
                         .width(SHORT_FIELD)
-                        .selected_text(config.queue(dialog.queue).name.clone())
+                        .selected_text(crate::lang::own(&config.queue(dialog.queue).name))
                         .show_ui(ui, |ui| {
                             for q in &config.queues {
-                                ui.selectable_value(&mut dialog.queue, q.id, &q.name);
+                                ui.selectable_value(&mut dialog.queue, q.id, crate::lang::own(&q.name));
                             }
                         });
                 });
@@ -649,32 +740,27 @@ impl DownweaveApp {
                         widgets::slider(ui, &mut dialog.connections, 1..=32, "", None, &p);
                     });
                     widgets::form_row(ui, "Speed limit", &p, |ui| {
-                        ui.add(
-                            widgets::input(&mut dialog.limit)
-                                .hint_text("unlimited, or e.g. 2M")
-                                .desired_width(SHORT_FIELD),
-                        );
+                        widgets::speed_input(ui, "add", &mut dialog.limit, SHORT_FIELD);
                     });
                     widgets::form_row(ui, "Checksum", &p, |ui| {
                         ui.add(
                             widgets::input(&mut dialog.checksum)
-                                .hint_text("sha256:… (verified after download)")
+                                .hint("the code the site lists, to check the file is intact")
                                 .desired_width(f32::INFINITY),
                         );
                     });
-                    widgets::form_row(ui, "Referrer", &p, |ui| {
+                    widgets::form_row(ui, "From page", &p, |ui| {
                         ui.add(
                             widgets::input(&mut dialog.referrer)
-                                .hint_text("page the link came from (optional)")
+                                .hint("the page the link is on, if the site asks for it")
                                 .desired_width(f32::INFINITY),
                         );
                     });
-                    widgets::form_area(ui, "Mirrors", &p, |ui| {
+                    widgets::form_area(ui, "Other links", &p, |ui| {
                         ui.add(
                             widgets::input_multiline(&mut dialog.mirrors)
-                                .hint_text(
-                                    "Other links to the same file, one per line.
-Connections are shared across all of them.",
+                                .hint(
+                                    "More links to this same file, one per line.\nThey are used together to go faster.",
                                 )
                                 .desired_rows(2)
                                 .desired_width(f32::INFINITY),
@@ -684,17 +770,12 @@ Connections are shared across all of them.",
                         ui.add(
                             widgets::input(&mut dialog.proxy)
                                 .password(true)
-                                .hint_text("Global proxy, or enter a proxy URL")
+                                .hint("the one from Settings, or another address")
                                 .desired_width(f32::INFINITY),
                         );
                     });
                     widgets::form_area(ui, "Headers", &p, |ui| {
-                        ui.add(
-                            widgets::input_multiline(&mut dialog.headers)
-                                .hint_text("Cookie: session=…\nAuthorization: Bearer …")
-                                .desired_rows(2)
-                                .desired_width(f32::INFINITY),
-                        );
+                        widgets::header_rows(ui, &mut dialog.headers, &p);
                     });
                 }
                 if dialog.checked().is_some_and(|result| result.as_ref().is_ok_and(|info| info.size == Some(0))) {
@@ -713,25 +794,25 @@ Connections are shared across all of them.",
             footer(ui, |ui| {
                 let label = match to_add {
                     _ if page => "Save the page".to_owned(),
+                    0 if n > 0 => "Already in your list".to_owned(),
                     0 | 1 => "Download".to_owned(),
                     n => format!("Download {n} files"),
                 };
                 if page
                     && widgets::button(ui, ButtonKind::Primary, Some(Icon::Video), "Find video", true, &p)
-                        .on_hover_text("Ctrl+Enter")
+                        .tip("Ctrl+Enter")
                         .clicked()
                 {
                     find_media = true;
                 }
                 let kind = if page { ButtonKind::Ghost } else { ButtonKind::Primary };
                 let hint = if page { "Saves the web page itself" } else { "Ctrl+Enter" };
-                if widgets::button(ui, kind, Some(Icon::Download), &label, to_add > 0, &p).on_hover_text(hint).clicked()
-                {
+                if widgets::button(ui, kind, Some(Icon::Download), &label, to_add > 0, &p).tip(hint).clicked() {
                     submit = Some(false);
                 }
                 if !page
                     && widgets::button(ui, ButtonKind::Ghost, Some(Icon::Clock), "Download later", to_add > 0, &p)
-                    .on_hover_text(
+                    .tip(
                         "Adds them to the queue paused. They start when you start the queue, or at its scheduled time.",
                     )
                     .clicked()
@@ -755,9 +836,14 @@ Connections are shared across all of them.",
             return;
         }
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter)) {
-            if page { find_media = true } else { submit = Some(false) }
+            if page {
+                find_media = true;
+            } else if !links.is_empty() {
+                submit = Some(false);
+            }
         }
-        close |= modal.should_close();
+        // A stray click beside the window must not throw the pasted links away.
+        close |= if dialog.urls.trim().is_empty() { modal.should_close() } else { form_closed(&modal) };
         if find_media && let Some(url) = links.first() {
             self.media_dialog = Some(crate::media::MediaDialog::new(Some(url.clone()), dialog.dir.clone()));
             return;
@@ -775,6 +861,10 @@ Connections are shared across all of them.",
                 Duplicates::Skip => links.iter().filter(|l| !existing.iter().any(|d| &d.url == *l)).cloned().collect(),
                 Duplicates::AddAgain => links.clone(),
             };
+            if wanted.is_empty() {
+                self.add = Some(dialog);
+                return;
+            }
             match dialog.build(&wanted, paused) {
                 Ok(requests) => {
                     if let Some(error) =
@@ -794,6 +884,8 @@ Connections are shared across all of them.",
                             }
                         }
                     }
+                    // On disk before the window says it is added.
+                    self.engine.save_now();
                     if dialog.error.is_none() {
                         let dir = PathBuf::from(dialog.dir.trim());
                         if dialog.dir.trim() != dialog.default_dir {
@@ -819,13 +911,19 @@ Connections are shared across all of them.",
                 Err(e) => dialog.error = Some(e),
             }
         }
+        if look_inside && let Some(check) = dialog.check.take() {
+            self.open_zip(check.url, check.options);
+            return;
+        }
         if !close {
             self.add = Some(dialog);
         }
     }
 
-    fn link_card(&self, ui: &mut Ui, dialog: &AddDialog) {
+    /// What is behind the link. Returns whether its content should be listed (a ZIP).
+    fn link_card(&self, ui: &mut Ui, dialog: &AddDialog) -> bool {
         let p = self.palette;
+        let mut look_inside = false;
         Frame::new()
             .fill(p.card_hover)
             .corner_radius(CornerRadius::same(theme::radius::MD))
@@ -865,13 +963,22 @@ Connections are shared across all of them.",
                                     let size = info.size.map_or("Unknown size".to_owned(), format_bytes);
                                     ui.label(RichText::new(size).size(12.0).color(p.text_dim));
                                     if info.resumable {
-                                        widgets::status(ui, "Resumable · multi-connection", p.green, &p);
+                                        widgets::status(ui, "Can be paused", p.green, &p)
+                                            .tip("Pausing keeps the progress, and it downloads over several connections at once.");
                                     } else {
-                                        widgets::status(ui, "No resume support", p.yellow, &p)
-                                            .on_hover_text("The server doesn't support byte ranges: one connection, and pausing restarts from zero.");
+                                        widgets::status(ui, "Can't be paused", p.yellow, &p)
+                                            .tip("This site doesn't let a download continue where it stopped: pausing it means starting from zero.");
                                     }
                                 });
                             });
+                            if info.resumable && crate::extras::is_zip(&info.file_name) {
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    look_inside =
+                                        widgets::button(ui, ButtonKind::Ghost, Some(Icon::Archive), "Look inside", true, &p)
+                                            .tip("See the files in this ZIP and take only the ones you need")
+                                            .clicked();
+                                });
+                            }
                         });
                     }
                     Some(Err(e)) => {
@@ -879,7 +986,7 @@ Connections are shared across all of them.",
                             widgets::icon(ui, Icon::Warning, 16.0, p.yellow);
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new(format!("Couldn't check the link: {e}. You can still add it."))
+                                    RichText::new(format!("{}. You can still add it.", crate::table::plain_error(&e)))
                                         .size(12.0)
                                         .color(p.text_dim),
                                 )
@@ -889,6 +996,7 @@ Connections are shared across all of them.",
                     }
                 }
             });
+        look_inside
     }
 }
 
@@ -897,6 +1005,8 @@ Connections are shared across all of them.",
 pub struct ConfirmRemove {
     items: Vec<(DownloadId, String, Status, u64)>,
     delete_files: bool,
+    /// Cancel still has to get the keyboard focus, so that Enter never deletes files.
+    focus_cancel: bool,
 }
 
 impl ConfirmRemove {
@@ -904,6 +1014,7 @@ impl ConfirmRemove {
         Self {
             items: views.iter().map(|d| (d.id, d.file_name.clone(), d.status, d.downloaded)).collect(),
             delete_files,
+            focus_cancel: delete_files,
         }
     }
 }
@@ -921,6 +1032,7 @@ impl DownweaveApp {
             let has_done = c.items.iter().any(|i| i.2 == Status::Completed);
             let what = match (has_done, partial > 0) {
                 (true, true) => "Also delete the files and partial data",
+                (true, false) if n == 1 => "Also delete the downloaded file",
                 (true, false) => "Also delete the downloaded files",
                 _ => "Also delete the partial data",
             };
@@ -941,23 +1053,28 @@ impl DownweaveApp {
                     (true, true) => {
                         ("Finished files go to the Recycle Bin. Partial data is deleted for good.", p.yellow)
                     }
-                    (false, _) => ("This deletes them from the disk and can't be undone.", p.red),
+                    (false, _) => ("Deleted for good: this can't be undone.", p.red),
                 };
                 note(ui, text, color);
             }
             footer(ui, |ui| {
                 let label = if c.delete_files { "Delete" } else { "Remove" };
                 if widgets::button(ui, ButtonKind::Danger, Some(Icon::Trash), label, true, &p).clicked()
-                    || ui.input(|i| i.key_pressed(egui::Key::Enter))
+                    || (!c.delete_files && enter(ui))
                 {
                     for (id, _, _, _) in &c.items {
                         let r = self.engine.remove(*id, c.delete_files);
                         self.report(r);
                         self.selection.remove(id);
                     }
+                    self.engine.save_now();
                     done = true;
                 }
-                if widgets::button(ui, ButtonKind::Ghost, None, "Cancel", true, &p).clicked() {
+                let cancel = widgets::button(ui, ButtonKind::Ghost, None, "Cancel", true, &p);
+                if std::mem::take(&mut c.focus_cancel) {
+                    cancel.request_focus();
+                }
+                if cancel.clicked() {
                     done = true;
                 }
             });
@@ -987,6 +1104,7 @@ fn name_list<'a>(ui: &mut Ui, p: &Palette, names: impl ExactSizeIterator<Item = 
 pub struct ConfirmRestart {
     items: Vec<(DownloadId, String)>,
     discarded: u64,
+    focus_cancel: bool,
 }
 
 impl ConfirmRestart {
@@ -994,13 +1112,14 @@ impl ConfirmRestart {
         Self {
             items: views.iter().map(|d| (d.id, d.file_name.clone())).collect(),
             discarded: views.iter().filter(|d| d.status != Status::Completed).map(|d| d.downloaded).sum(),
+            focus_cancel: true,
         }
     }
 }
 
 impl DownweaveApp {
     pub fn restart_dialog(&mut self, ctx: &egui::Context) {
-        let Some(c) = self.restart.take() else { return };
+        let Some(mut c) = self.restart.take() else { return };
         let p = self.palette;
         let mut done = false;
         let n = c.items.len();
@@ -1024,7 +1143,11 @@ impl DownweaveApp {
                     }
                     done = true;
                 }
-                if widgets::button(ui, ButtonKind::Ghost, None, "Cancel", true, &p).clicked() {
+                let cancel = widgets::button(ui, ButtonKind::Ghost, None, "Cancel", true, &p);
+                if std::mem::take(&mut c.focus_cancel) {
+                    cancel.request_focus();
+                }
+                if cancel.clicked() {
                     done = true;
                 }
             });
@@ -1044,7 +1167,7 @@ pub struct PropertiesDialog {
     url: String,
     connections: usize,
     default_connections: usize,
-    limit: String,
+    limit: u64,
     checksum: String,
     referrer: String,
     user_agent: String,
@@ -1053,6 +1176,8 @@ pub struct PropertiesDialog {
     allow_empty: bool,
     mirrors: String,
     error: Option<String>,
+    /// The fields few people need are shown.
+    more: bool,
     /// Saving is moving the file in the background; its result lands here.
     job: Option<SaveJob>,
 }
@@ -1070,41 +1195,37 @@ impl PropertiesDialog {
             url: d.url.clone(),
             connections: o.connections.unwrap_or(config.connections),
             default_connections: config.connections,
-            limit: if o.speed_limit == 0 { String::new() } else { format_bytes(o.speed_limit) },
+            limit: o.speed_limit,
             checksum: o.checksum.as_ref().map(ToString::to_string).unwrap_or_default(),
             referrer: o.referrer.clone().unwrap_or_default(),
             user_agent: o.user_agent.clone().unwrap_or_default(),
             headers: o.headers.iter().map(|(k, v)| format!("{k}: {v}\n")).collect::<String>().trim_end().to_owned(),
             proxy: o.proxy.clone().unwrap_or_default(),
             allow_empty: o.allow_empty,
-            mirrors: o.mirrors.join(
-                "
-",
-            ),
+            mirrors: o.mirrors.join("\n"),
             error: None,
+            // Anything set there must be seen.
+            more: o.referrer.is_some()
+                || o.user_agent.is_some()
+                || !o.mirrors.is_empty()
+                || o.proxy.is_some()
+                || !o.headers.is_empty()
+                || o.checksum.is_some()
+                || o.allow_empty,
             job: None,
         }
     }
 
     fn options(&self, current: &DownloadOptions) -> Result<DownloadOptions, String> {
-        let speed_limit = match self.limit.trim() {
-            "" => 0,
-            s => parse_size(s).ok_or("Speed limit must look like 500k or 2M.")?,
-        };
         let checksum = match self.checksum.trim() {
             "" => None,
             s => Some(s.parse::<Checksum>().map_err(|e| capitalize(&e.to_string()))?),
         };
-        let mut headers = Vec::new();
-        for line in self.headers.lines().map(str::trim).filter(|l| !l.is_empty()) {
-            let (k, v) =
-                line.split_once(':').ok_or_else(|| format!("Header “{line}” must look like “Name: value”."))?;
-            headers.push((k.trim().to_owned(), v.trim().to_owned()));
-        }
+        let headers = parse_headers(&self.headers)?;
         Ok(DownloadOptions {
             connections: (self.connections != self.default_connections || current.connections.is_some())
                 .then_some(self.connections),
-            speed_limit,
+            speed_limit: self.limit,
             headers,
             proxy: Some(self.proxy.trim().to_owned()).filter(|p| !p.is_empty()),
             allow_empty: self.allow_empty,
@@ -1146,6 +1267,7 @@ impl DownweaveApp {
                     widgets::status(ui, &label, color, &p);
                     let size = match view.total {
                         Some(t) => format!("{} of {}", format_bytes(view.downloaded), format_bytes(t)),
+                        None if view.downloaded == 0 => "Size not known yet".to_owned(),
                         None => format_bytes(view.downloaded),
                     };
                     ui.label(RichText::new(size).size(12.0).color(p.text_dim));
@@ -1176,18 +1298,30 @@ impl DownweaveApp {
                     widgets::slider(ui, &mut d.connections, 1..=32, "", None, &p);
                 });
                 widgets::form_row(ui, "Speed limit", &p, |ui| {
-                    ui.add(widgets::input(&mut d.limit).hint_text("unlimited").desired_width(SHORT_FIELD));
+                    widgets::speed_input(ui, "properties", &mut d.limit, SHORT_FIELD);
                 });
-                widgets::form_row(ui, "Referrer", &p, |ui| {
-                    ui.add(widgets::input(&mut d.referrer).hint_text("none").desired_width(f32::INFINITY));
+                if widgets::disclosure(ui, "Advanced", d.more, &p).clicked() {
+                    d.more = !d.more;
+                }
+                if !d.more {
+                    return;
+                }
+                widgets::form_row(ui, "From page", &p, |ui| {
+                    ui.add(
+                        widgets::input(&mut d.referrer).hint("the page the link was on").desired_width(f32::INFINITY),
+                    );
                 });
-                widgets::form_row(ui, "User agent", &p, |ui| {
-                    ui.add(widgets::input(&mut d.user_agent).hint_text("default").desired_width(f32::INFINITY));
+                widgets::form_row(ui, "Identify as", &p, |ui| {
+                    ui.add(
+                        widgets::input(&mut d.user_agent)
+                            .hint("the browser name from Settings")
+                            .desired_width(f32::INFINITY),
+                    );
                 });
-                widgets::form_area(ui, "Mirrors", &p, |ui| {
+                widgets::form_area(ui, "Other links", &p, |ui| {
                     ui.add(
                         widgets::input_multiline(&mut d.mirrors)
-                            .hint_text("Other links to the same file, one per line")
+                            .hint("More links to this same file, one per line")
                             .desired_rows(2)
                             .desired_width(f32::INFINITY),
                     );
@@ -1196,20 +1330,15 @@ impl DownweaveApp {
                     ui.add(
                         widgets::input(&mut d.proxy)
                             .password(true)
-                            .hint_text("Global proxy, or enter a proxy URL")
+                            .hint("the one from Settings, or another address")
                             .desired_width(f32::INFINITY),
                     );
                 });
                 widgets::form_area(ui, "Headers", &p, |ui| {
-                    ui.add(
-                        widgets::input_multiline(&mut d.headers)
-                            .hint_text("Name: value, one per line")
-                            .desired_rows(2)
-                            .desired_width(f32::INFINITY),
-                    );
+                    widgets::header_rows(ui, &mut d.headers, &p);
                 });
                 widgets::form_row(ui, "Checksum", &p, |ui| {
-                    ui.add(widgets::input(&mut d.checksum).hint_text("sha256:…").desired_width(f32::INFINITY));
+                    ui.add(widgets::input(&mut d.checksum).hint("sha256:…").desired_width(f32::INFINITY));
                 });
                 widgets::form_row(ui, "Empty file", &p, |ui| {
                     switch(ui, &p, &mut d.allow_empty, "Accept a file without content");
@@ -1233,7 +1362,7 @@ impl DownweaveApp {
             });
         });
         // A move in flight can't be abandoned half-way: the window stays until it is done.
-        close |= modal.should_close() && !busy;
+        close |= form_closed(&modal) && !busy;
         if save {
             match self.apply_properties(&mut d, &view, ctx) {
                 Ok(true) => {
@@ -1394,7 +1523,7 @@ impl DownweaveApp {
                     {
                         note(
                             ui,
-                            "Browser integration is off — enable it in Settings › Browser integration, or paste the link below.",
+                            "Downweave isn't connected to the browser. Turn it on in Settings › Browser, or paste the new link below.",
                             p.yellow,
                         );
                     }
@@ -1421,7 +1550,7 @@ impl DownweaveApp {
             footer(ui, |ui| {
                 if r.waiting_since.is_some() {
                     if widgets::button(ui, ButtonKind::Ghost, None, "Hide", true, &p)
-                        .on_hover_text("Downweave keeps waiting for the link in the background")
+                        .tip("Downweave keeps waiting for the link in the background")
                         .clicked()
                     {
                         close = true;
@@ -1450,9 +1579,12 @@ impl DownweaveApp {
 impl DownweaveApp {
     /// Countdown before quitting, sleeping or shutting down.
     pub fn power_dialog(&mut self, ctx: &egui::Context) {
-        const SECS: u64 = 30;
+        // Longer when something went wrong, so that it can be noticed.
+        let failed = self.snap.downloads.iter().filter(|d| self.batch.contains(&d.id) && d.status == Status::Failed);
+        let failed = failed.count();
+        let secs: u64 = if failed > 0 { 120 } else { 30 };
         let Some(since) = self.power_countdown else { return };
-        let left = SECS.saturating_sub(since.elapsed().as_secs());
+        let left = secs.saturating_sub(since.elapsed().as_secs());
         if left == 0 {
             self.run_after_all(ctx);
             return;
@@ -1467,9 +1599,14 @@ impl DownweaveApp {
             AfterAll::Shutdown => "The computer will shut down",
             AfterAll::Nothing => "",
         };
-        dialog(ctx, &p, "downweave-power", ASK_W, Icon::Power, "All downloads are finished", |ui| {
+        let title = if failed == 0 { "All downloads are finished" } else { "Some downloads failed" };
+        dialog(ctx, &p, "downweave-power", ASK_W, Icon::Power, title, |ui| {
+            if failed > 0 {
+                let what = if failed == 1 { "1 download".to_owned() } else { format!("{failed} downloads") };
+                note(ui, format!("{what} could not be finished. The rest is done."), p.yellow);
+            }
             ui.label(RichText::new(format!("{verb} in {left} seconds.")).color(p.text));
-            let frac = since.elapsed().as_secs_f32() / SECS as f32;
+            let frac = since.elapsed().as_secs_f32() / secs as f32;
             let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 6.0), egui::Sense::hover());
             ui.painter().rect_filled(rect, CornerRadius::same(3), p.track);
             let fill = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width() * frac.min(1.0), rect.height()));
@@ -1514,11 +1651,19 @@ impl Welcome {
     }
 }
 
+impl Welcome {
+    /// Opened again from the Help menu: shows things as they are, not as suggested.
+    pub fn again(config: &Config) -> Self {
+        Self { autostart: crate::autostart::is_enabled(), ..Self::new(config) }
+    }
+}
+
 impl DownweaveApp {
     pub fn welcome_dialog(&mut self, ctx: &egui::Context) {
         let Some(w) = self.welcome.as_mut() else { return };
         let p = self.palette;
         let mut finish = None;
+        let mut language = self.cfg.language;
         modal("downweave-welcome", &p).show(ctx, |ui| {
             ui.set_width(fit_width(ctx, FORM_W));
             fade_in(ui, "downweave-welcome");
@@ -1535,6 +1680,10 @@ impl DownweaveApp {
                     );
                 });
             });
+            ui.add_space(LINE_GAP);
+
+            let choices = downweave_core::Language::ALL.map(|l| (l, l.label()));
+            widgets::segmented(ui, &mut language, &choices, &p);
             ui.add_space(LINE_GAP);
 
             step(ui, &p, Icon::Folder, "Save downloads to", |ui| {
@@ -1563,11 +1712,22 @@ impl DownweaveApp {
                 if widgets::button(ui, ButtonKind::Primary, Some(Icon::Globe), "Set up browser", true, &p).clicked() {
                     finish = Some(true);
                 }
-                if widgets::button(ui, ButtonKind::Ghost, None, "Start using Downweave", true, &p).clicked() {
+                if widgets::button(ui, ButtonKind::Ghost, None, "Not now", true, &p)
+                    .tip("Start using Downweave. You can connect the browser later in Settings.")
+                    .clicked()
+                {
                     finish = Some(false);
                 }
             });
         });
+        if language != self.cfg.language {
+            // Seen right away, so the rest of the questions can be read.
+            if let Err(e) = self.engine.update_config(Config { language, ..self.engine.config() }) {
+                w.error = Some(capitalize(&e.to_string()));
+            }
+            self.apply_appearance(ctx);
+            return;
+        }
         let Some(setup_browser) = finish else { return };
 
         let dir = PathBuf::from(w.download_dir.trim());
@@ -1592,6 +1752,7 @@ impl DownweaveApp {
             let red = self.palette.red;
             self.toast(format!("Could not change the login item: {e}"), red);
         }
+        self.autostart = Some(crate::autostart::is_enabled());
         self.welcome = None;
         if setup_browser {
             self.open_settings(crate::settings::Tab::Browser);
@@ -1615,4 +1776,59 @@ fn step(ui: &mut Ui, p: &Palette, icon: Icon, label: &str, add: impl FnOnce(&mut
 /// A dialog's preferred width, narrowed to fit a small window.
 pub(crate) fn fit_width(ctx: &egui::Context, wanted: f32) -> f32 {
     wanted.min(ctx.content_rect().width() - 56.0).max(260.0)
+}
+
+/// The headers typed in a form, one `Name: value` per line.
+fn parse_headers(text: &str) -> Result<Vec<(String, String)>, String> {
+    let lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+    lines
+        .map(|line| {
+            let (name, value) = line.split_once(':').unwrap_or((line, ""));
+            let (name, value) = (name.trim(), value.trim());
+            match (name, value) {
+                ("", _) => Err(format!("The header value \u{201c}{value}\u{201d} needs a name in front of it.")),
+                (_, "") => Err(format!("The header \u{201c}{name}\u{201d} needs a value.")),
+                _ => Ok((name.to_owned(), value.to_owned())),
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_links_count_as_links() {
+        for link in [
+            "https://example.com/a.zip",
+            "example.com/a.zip",
+            "files.example.co.uk",
+            "localhost:8080/x",
+            "192.168.0.2/x",
+            "magnet:?xt=urn",
+            "ftp://host/file",
+        ] {
+            assert!(looks_like_link(link), "{link}");
+        }
+        for text in ["not", "a", "link.", "me@example.com", "1.5", "hello,world.x", "localhost"] {
+            assert!(!looks_like_link(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn links_are_counted_once_and_other_text_is_ignored() {
+        let l = expand_links("not a link\nhttps://e.com/a\nhttps://e.com/a\nhttps://e.com/f[1-3].jpg");
+        assert_eq!(l.links.len(), 4);
+        assert_eq!((l.repeated, l.ignored, l.expanded), (1, 3, true));
+        assert!(expand_links("not a link").links.is_empty());
+    }
+
+    #[test]
+    fn headers_need_a_name_and_a_value() {
+        assert_eq!(parse_headers("").unwrap(), []);
+        assert_eq!(parse_headers("Cookie: a=b:c\n").unwrap(), [("Cookie".to_owned(), "a=b:c".to_owned())]);
+        assert!(parse_headers("Cookie: ").is_err());
+        assert!(parse_headers(": abc").is_err());
+    }
 }

@@ -12,6 +12,9 @@ pub enum Error {
     Network(String),
     #[error("connection timed out")]
     Timeout,
+    /// The site's security certificate can't be trusted; retrying won't help.
+    #[error("the site's security certificate is not valid: {0}")]
+    Certificate(String),
     #[error("server responded with HTTP {0}")]
     Http(u16),
     #[error("server is busy (HTTP {code}); it asked to wait {retry_after} s")]
@@ -26,6 +29,9 @@ pub enum Error {
     ResumeUnsupported,
     #[error("not enough disk space: {needed} needed, {available} free")]
     DiskFull { needed: String, available: String },
+    /// The drive ran out of room while writing.
+    #[error("not enough disk space: the drive filled up during the download")]
+    DriveFull,
     #[error("downloaded size {actual} does not match expected size {expected}")]
     SizeMismatch { expected: u64, actual: u64 },
     #[error("checksum mismatch: expected {expected}, got {actual}")]
@@ -82,7 +88,7 @@ impl From<std::io::Error> for Error {
             return Error::FileLocked(e.to_string());
         }
         if e.kind() == std::io::ErrorKind::StorageFull {
-            return Error::DiskFull { needed: "more space".into(), available: "almost nothing".into() };
+            return Error::DriveFull;
         }
         Error::Io(e.to_string())
     }
@@ -109,6 +115,9 @@ impl From<reqwest::Error> for Error {
         }
         if redirect {
             return Error::InvalidUrl(format!("the server redirect failed; check the source link. {msg}"));
+        }
+        if msg.to_ascii_lowercase().contains("certificate") {
+            return Error::Certificate(msg);
         }
         Error::Network(msg)
     }

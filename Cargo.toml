@@ -5,7 +5,7 @@ default-members = ["crates/downweave-core", "crates/downweave-cli", "crates/down
 exclude = ["vendor"]
 
 [workspace.package]
-version = "0.17.0"
+version = "0.18.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/anand34577/downweave"
@@ -32,7 +32,7 @@ sha1 = "0.11.0"
 md-5 = "0.11.0"
 aes = "0.9.3"
 cbc = { version = "0.2.1", features = ["alloc"] }
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_DataExchange", "Win32_System_Diagnostics_Debug", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Power", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_DataExchange", "Win32_System_Diagnostics_Debug", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Power", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 libc = "0.2"
 
 clap = { version = "4.6.7", features = ["derive"] }

@@ -52,28 +52,19 @@ pub fn dialog_body<R>(
     let bar = Rect::from_min_size(full.min, vec2(full.width(), DIALOG_BAR_H));
     ui.painter().rect_filled(bar, CornerRadius::ZERO, p.sidebar);
     drag_area(ui, bar, "dialog");
+    // The buttons fill the corner of the bar; the title gets what is left.
+    let mut buttons = vec![(Caption::Close, "Close")];
+    if minimize {
+        buttons.push((Caption::Minimize, "Minimise"));
+    }
+    let title_area = bar.with_max_x(caption_buttons(ui, bar, &buttons, p) - 8.0);
     ui.scope_builder(
-        egui::UiBuilder::new().max_rect(bar).layout(egui::Layout::left_to_right(egui::Align::Center)),
+        egui::UiBuilder::new().max_rect(title_area).layout(egui::Layout::left_to_right(egui::Align::Center)),
         |ui| {
-            // The buttons are placed first so a long title is cut short instead of pushing them out.
-            crate::widgets::split_row(
-                ui,
-                |ui| {
-                    ui.add_space(12.0);
-                    crate::widgets::logo(ui, 16.0);
-                    ui.add_space(4.0);
-                    ui.add(egui::Label::new(egui::RichText::new(title).size(12.0).color(p.text_dim)).truncate());
-                },
-                |ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    if caption_button(ui, Caption::Close, "Close", p).clicked() {
-                        ui.ctx().send_viewport_cmd(ViewportCommand::Close);
-                    }
-                    if minimize && caption_button(ui, Caption::Minimize, "Minimise", p).clicked() {
-                        ui.ctx().send_viewport_cmd(ViewportCommand::Minimized(true));
-                    }
-                },
-            );
+            ui.add_space(12.0);
+            crate::widgets::logo(ui, 16.0);
+            ui.add_space(4.0);
+            ui.add(egui::Label::new(crate::lang::RichText::new(title).size(12.0).color(p.text_dim)).truncate());
         },
     );
     ui.painter().hline(bar.x_range(), bar.bottom(), Stroke::new(1.0, p.border));
@@ -90,25 +81,45 @@ enum Caption {
     Close,
 }
 
-/// Minimise, maximise/restore and close, laid out right to left.
+/// Minimise, maximise/restore and close in the top right corner of the main
+/// window, as high as the header `ui` is in.
 pub fn window_buttons(ui: &mut Ui, p: &Palette) {
-    let ctx = ui.ctx().clone();
-    ui.spacing_mut().item_spacing.x = 2.0;
-    if caption_button(ui, Caption::Close, "Close", p).clicked() {
-        ctx.send_viewport_cmd(ViewportCommand::Close);
-    }
-    let max = maximized(&ctx);
-    let (kind, tip) = if max { (Caption::Restore, "Restore") } else { (Caption::Maximize, "Maximise") };
-    if caption_button(ui, kind, tip, p).clicked() {
-        ctx.send_viewport_cmd(ViewportCommand::Maximized(!max));
-    }
-    if caption_button(ui, Caption::Minimize, "Minimise", p).clicked() {
-        ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
-    }
+    let max = maximized(ui.ctx());
+    let size = if max { (Caption::Restore, "Restore") } else { (Caption::Maximize, "Maximise") };
+    let window = ui.ctx().content_rect();
+    // The header has the same margin above and below its content.
+    let header = ui.max_rect();
+    let bar = window.with_max_y(header.bottom() + header.top() - window.top());
+    let left = caption_buttons(ui, bar, &[(Caption::Close, "Close"), size, (Caption::Minimize, "Minimise")], p);
+    ui.add_space((header.right() - left).max(0.0));
 }
 
-fn caption_button(ui: &mut Ui, kind: Caption, tip: &str, p: &Palette) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(40.0, 30.0), Sense::click());
+/// Draws the buttons from the right end of `bar` and does what they say.
+/// Returns where they begin.
+fn caption_buttons(ui: &Ui, bar: Rect, buttons: &[(Caption, &str)], p: &Palette) -> f32 {
+    let mut right = bar.right();
+    for &(kind, name) in buttons {
+        let rect = Rect::from_min_max(pos2(right - CAPTION_W, bar.top()), pos2(right, bar.bottom()));
+        if caption_button(ui, rect, kind, name, p).clicked() {
+            ui.ctx().send_viewport_cmd(match kind {
+                Caption::Close => ViewportCommand::Close,
+                Caption::Minimize => ViewportCommand::Minimized(true),
+                Caption::Maximize => ViewportCommand::Maximized(true),
+                Caption::Restore => ViewportCommand::Maximized(false),
+            });
+        }
+        right -= CAPTION_W;
+    }
+    right
+}
+
+/// Width of a window button.
+const CAPTION_W: f32 = 44.0;
+
+/// One window button, filling `rect` to the window's edge like the system's own.
+/// No tooltip: everyone knows the signs, and it would cover the field below.
+fn caption_button(ui: &Ui, rect: Rect, kind: Caption, name: &str, p: &Palette) -> Response {
+    let response = ui.interact(rect, ui.scope_id().with(("caption", name)), Sense::click());
     let painter = ui.painter();
     let hovered = response.hovered();
     let pressed = response.is_pointer_button_down_on();
@@ -120,7 +131,7 @@ fn caption_button(ui: &mut Ui, kind: Caption, tip: &str, p: &Palette) -> Respons
             (false, false) => p.card_hover,
             (false, true) => p.track,
         };
-        painter.rect_filled(rect, CornerRadius::same(crate::theme::radius::MD), fill);
+        painter.rect_filled(rect, CornerRadius::ZERO, fill);
     }
     let color = if close && hovered {
         Color32::WHITE
@@ -161,8 +172,8 @@ fn caption_button(ui: &mut Ui, kind: Caption, tip: &str, p: &Palette) -> Respons
             painter.line_segment([c + vec2(-s, s), c + vec2(s, -s)], stroke);
         }
     }
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
-    response.on_hover_text(tip)
+    response.widget_info(|| crate::lang::labeled(egui::Role::Button, true, name));
+    response
 }
 
 /// Invisible handles along the window's edges that start an OS resize.
@@ -171,7 +182,8 @@ pub fn resize_edges(ctx: &egui::Context) {
         return;
     }
     let screen = ctx.content_rect();
-    let (m, c) = (5.0, 10.0);
+    // Small corners, so that a click in the corner still reaches the close button.
+    let (m, c) = (5.0, 6.0);
     let (l, r, t, b) = (screen.left(), screen.right(), screen.top(), screen.bottom());
     let edges = [
         (Rect::from_min_max(pos2(l, t), pos2(l + c, t + c)), ResizeDirection::NorthWest),

@@ -456,7 +456,7 @@ mod disk_failure_tests {
             Err(io::ErrorKind::StorageFull.into())
         })
         .unwrap_err();
-        assert!(matches!(crate::Error::from(error), crate::Error::DiskFull { .. }));
+        assert!(matches!(crate::Error::from(error), crate::Error::DriveFull));
         assert_eq!(std::fs::read(&state).unwrap(), b"previous state");
         assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
         std::fs::remove_dir_all(directory).unwrap();

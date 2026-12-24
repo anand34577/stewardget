@@ -115,6 +115,19 @@ fn insight(
 /// (not transferring, or finished).
 pub fn explain(d: &DownloadView, cx: &InsightContext) -> Option<Insight> {
     match d.status {
+        Status::Connecting if d.reconnect_attempt > 0 => {
+            return Some(insight(
+                Kind::Unstable,
+                Tone::Warn,
+                "The server hasn't answered yet",
+                format!(
+                    "Trying again (attempt {} of {}). If it stays silent, Downweave tries later and starts the next download.",
+                    d.reconnect_attempt + 1,
+                    d.reconnect_limit + 1
+                ),
+                None,
+            ));
+        }
         Status::Connecting => {
             return Some(insight(
                 Kind::Starting,
@@ -134,7 +147,7 @@ pub fn explain(d: &DownloadView, cx: &InsightContext) -> Option<Insight> {
             insight(
                 Kind::Unstable,
                 Tone::Warn,
-                "Connection lost — retrying",
+                "Connection lost, trying again",
                 "The server or your network stopped answering. Downweave keeps retrying with growing pauses.",
                 Some(Fix::Reconnect),
             )
@@ -187,13 +200,22 @@ pub fn explain(d: &DownloadView, cx: &InsightContext) -> Option<Insight> {
         }
     }
 
+    if d.connections > 0 && d.reconnecting >= d.connections {
+        return Some(insight(
+            Kind::Unstable,
+            Tone::Warn,
+            "Connection lost, trying again",
+            "The server or your internet stopped answering. What you have is safe and continues by itself.",
+            Some(Fix::Reconnect),
+        ));
+    }
+
     if d.connections > 0 && d.reconnecting * 2 >= d.connections {
         return Some(insight(
             Kind::Unstable,
             Tone::Warn,
-            "Many connections keep dropping",
-            "The server is refusing or resetting most connections. Downweave backs off automatically; \
-             fewer connections often work better for this server.",
+            "Some connections were interrupted",
+            "Downweave reconnects them by itself. If this keeps happening, fewer connections often work better.",
             Some(Fix::OpenProperties),
         ));
     }
@@ -210,7 +232,12 @@ pub fn explain(d: &DownloadView, cx: &InsightContext) -> Option<Insight> {
     }
 
     let wanted = d.options.connections.unwrap_or(cx.configured_connections);
-    if d.resumable && wanted > 1 && d.connections > 0 && d.connections + 1 < wanted && d.fraction().unwrap_or(0.0) < 0.9
+    if d.resumable
+        && wanted > 1
+        && d.reconnecting == 0
+        && d.connections > 0
+        && d.connections + 1 < wanted
+        && d.fraction().unwrap_or(0.0) < 0.9
     {
         return Some(insight(
             Kind::ConnectionCap,
@@ -455,5 +482,22 @@ mod tests {
         d.downloaded = 980;
         assert_eq!(kind(&d, &cx()), Kind::Finishing);
         assert_eq!(kind(&view(), &cx()), Kind::Healthy);
+    }
+
+    #[test]
+    fn an_outage_is_never_called_full_speed() {
+        // The speed shown still decays while every connection is waiting.
+        let mut d = view();
+        d.speed = 4000.0;
+        d.reconnecting = 8;
+        assert_eq!(kind(&d, &cx()), Kind::Unstable);
+        // Some are back, the rest are waiting: not the server's cap.
+        d.connections = 4;
+        d.reconnecting = 1;
+        assert_ne!(kind(&d, &cx()), Kind::ConnectionCap);
+        // First contact fails: say so instead of "Contacting the server".
+        d.status = Status::Connecting;
+        d.reconnect_attempt = 1;
+        assert_eq!(kind(&d, &cx()), Kind::Unstable);
     }
 }

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <title>Downweave</title>
-  <rect x="40" y="40" width="944" height="944" rx="230" fill="#0b7569"/>
+  <rect x="40" y="40" width="944" height="944" rx="230" fill="#1d5fd6"/>
   <path fill="#fff" d="M212 420 L388 420 L388 724.4 L212 566 Z M424 212 L600 212 L600 756.8 L512 836 L424 756.8 Z M636 420 L812 420 L812 566 L636 724.4 Z"/>
 </svg>
