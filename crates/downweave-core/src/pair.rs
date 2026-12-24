@@ -1090,7 +1090,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_helper_that_is_away_or_leaves_does_not_stop_the_download() {
-        let (one, one_dir, two, two_dir) = paired("asker2", "helper").await;
+        let (one, one_dir, two, two_dir) = paired("asker2", "leaver").await;
         let file = Arc::new(data(8 << 20));
         let url = website(Arc::clone(&file), 1 << 20, Arc::default()).await;
         let hex: String = Sha256::digest(&*file).iter().map(|b| format!("{b:02x}")).collect();
