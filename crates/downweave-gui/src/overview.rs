@@ -3,10 +3,11 @@
 
 use downweave_core::util::{format_bytes, format_duration, format_relative, format_speed, now_unix};
 use downweave_core::{DownloadView, Status};
-use egui::{Align, Layout, Margin, RichText, Sense, Ui, vec2};
+use egui::{Align, Layout, Margin, Sense, Ui, vec2};
 
 use crate::app::{DownweaveApp, ListFilter, Page};
 use crate::icons::Icon;
+use crate::lang::{RichText, Say, Tip};
 use crate::widgets::{self, ButtonKind, part};
 
 impl DownweaveApp {
@@ -18,13 +19,14 @@ impl DownweaveApp {
 
         let active: Vec<DownloadView> = snap.downloads.iter().filter(|d| d.status.is_active()).cloned().collect();
         let waiting = self.tally.count(|s| matches!(s, Status::Queued | Status::Paused));
+        let queued = self.tally.count(|s| s == Status::Queued);
         let left: u64 = snap
             .downloads
             .iter()
             .filter(|d| d.status.is_active() || d.status == Status::Queued)
             .filter_map(|d| d.total.map(|t| t.saturating_sub(d.downloaded)))
             .sum();
-        let eta = (snap.speed > 1.0 && left > 0).then(|| (left as f64 / snap.speed) as u64);
+        let eta = (snap.speed > 1.0 && left > 0 && !self.connection_lost()).then(|| (left as f64 / snap.speed) as u64);
         let week: u64 = snap.stats.recent_days(7, now).iter().map(|d| d.bytes).sum();
 
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -34,7 +36,9 @@ impl DownweaveApp {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     ui.label(
-                        RichText::new(greeting(active.len(), waiting)).size(crate::theme::size::SM).color(p.text_dim),
+                        RichText::new(greeting(active.len(), queued, waiting - queued))
+                            .size(crate::theme::size::SM)
+                            .color(p.text_dim),
                     );
                     let failed = self.tally.count(|s| s == Status::Failed);
                     if failed > 0 {
@@ -50,7 +54,7 @@ impl DownweaveApp {
                                 .sense(Sense::click()),
                             )
                             .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .on_hover_text("Show the downloads that failed");
+                            .tip("Show the downloads that failed");
                         if link.clicked() {
                             self.page = Page::Downloads;
                             self.filter = ListFilter::Failed;
@@ -58,6 +62,7 @@ impl DownweaveApp {
                     }
                 });
                 ui.add_space(12.0);
+                self.checklist_card(ui);
                 // The live speed, with the last minute beside it (or below when narrow).
                 let live = snap.speed > 1.0;
                 let beside = ui.available_width() > 720.0;
@@ -71,7 +76,7 @@ impl DownweaveApp {
                             .color(color),
                     );
                     let lines = match (active.len(), eta) {
-                        (0, _) if waiting > 0 => [format!("{waiting} waiting to start"), String::new()],
+                        (0, _) if waiting > 0 => [standing(queued, waiting - queued), String::new()],
                         (0, _) => ["Nothing is downloading.".to_owned(), "Paste a link to begin.".to_owned()],
                         (_, Some(eta)) => {
                             [format!("{} left", format_bytes(left)), format!("about {} to go", format_duration(eta))]
@@ -103,7 +108,6 @@ impl DownweaveApp {
                 }
                 ui.add_space(16.0);
 
-                let queued = self.tally.count(|s| s == Status::Queued);
                 let stats = [
                     widgets::Stat {
                         label: "Today",
@@ -120,11 +124,11 @@ impl DownweaveApp {
                         tip: "Open the statistics",
                     },
                     widgets::Stat {
-                        label: "Waiting",
+                        label: "Not running",
                         value: waiting.to_string(),
-                        sub: format!("{queued} queued \u{00b7} {} paused", waiting.saturating_sub(queued)),
+                        sub: standing(queued, waiting - queued),
                         alert: false,
-                        tip: "Show what is waiting",
+                        tip: "Show what is paused or waits for its turn",
                     },
                     widgets::Stat {
                         label: "Finished",
@@ -166,9 +170,9 @@ impl DownweaveApp {
     }
 
     /// Opens the add window with the links on the clipboard.
-    fn paste_links(&mut self) {
+    pub(crate) fn paste_links(&mut self) {
         let text = arboard::Clipboard::new().ok().and_then(|mut c| c.get_text().ok());
-        self.open_add(text.filter(|t| t.contains("://")));
+        self.open_add(text.filter(|t| crate::dialogs::has_links(t)));
     }
 
     fn overview_active(&mut self, ui: &mut Ui, active: &[DownloadView]) {
@@ -205,7 +209,7 @@ impl DownweaveApp {
                     &egui::FontId::proportional(13.0),
                     name_w - text_x,
                 );
-                painter.text(
+                painter.say(
                     rect.left_top() + vec2(text_x, 14.0),
                     egui::Align2::LEFT_CENTER,
                     name,
@@ -214,7 +218,7 @@ impl DownweaveApp {
                 );
                 let right =
                     format!("{}  \u{00b7}  {}", format_speed(d.speed), d.eta.map_or("—".into(), format_duration));
-                painter.text(
+                painter.say(
                     rect.right_top() + vec2(0.0, 14.0),
                     egui::Align2::RIGHT_CENTER,
                     right,
@@ -234,7 +238,7 @@ impl DownweaveApp {
                         downweave_core::InsightTone::Info => p.text_dim,
                         downweave_core::InsightTone::Warn => p.yellow,
                     };
-                    ui.painter().text(
+                    ui.painter().say(
                         rect.left_top() + vec2(text_x, 47.0),
                         egui::Align2::LEFT_CENTER,
                         insight.headline,
@@ -242,6 +246,10 @@ impl DownweaveApp {
                         c,
                     );
                 }
+                if response.has_focus() {
+                    widgets::focus_ring(ui, rect, crate::theme::radius::MD, &p);
+                }
+                response.widget_info(|| crate::lang::labeled(egui::Role::Button, true, &d.file_name));
                 if response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     // The Downloading list always shows it, whatever list was open last.
                     self.page = Page::Downloads;
@@ -286,7 +294,7 @@ impl DownweaveApp {
                     Icon::for_category(e.category),
                     p.text_dim,
                 );
-                painter.text(
+                painter.say(
                     rect.left_center() + vec2(32.0, 0.0),
                     egui::Align2::LEFT_CENTER,
                     widgets::fit_name(painter, &e.file_name, &egui::FontId::proportional(13.0), rect.width() - 190.0),
@@ -298,7 +306,7 @@ impl DownweaveApp {
                     e.size.map_or("—".into(), format_bytes),
                     format_relative(e.finished_at, now)
                 );
-                painter.text(
+                painter.say(
                     rect.right_center(),
                     egui::Align2::RIGHT_CENTER,
                     meta,
@@ -306,8 +314,12 @@ impl DownweaveApp {
                     p.text_dim,
                 );
                 let exists = crate::table::file_exists(&e.path);
+                if response.has_focus() {
+                    widgets::focus_ring(ui, rect, crate::theme::radius::MD, &p);
+                }
+                response.widget_info(|| crate::lang::labeled(egui::Role::Button, exists, &e.file_name));
                 let tip = if exists { "Open" } else { "The file was moved or deleted" };
-                let response = response.on_hover_text(tip);
+                let response = response.tip(tip);
                 let response = if exists { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response };
                 if response.clicked() && ok && exists {
                     self.open_path(&e.path);
@@ -321,7 +333,8 @@ impl DownweaveApp {
         let p = self.palette;
         let hours = self.history.hours();
         let hosts = self.history.fastest_hosts(4);
-        if hours.iter().all(|h| *h == 0) {
+        // A pattern needs a few weeks of use; before that it is chance.
+        if hours.iter().sum::<u32>() < 20 {
             return;
         }
         part(ui, &p, |ui| {
@@ -439,7 +452,7 @@ impl DownweaveApp {
                     }
                     Err(e) => {
                         let red = p.red;
-                        self.toast(e.to_string(), red);
+                        self.toast(crate::table::plain_error(&e.to_string()), red);
                     }
                 }
             }
@@ -448,17 +461,29 @@ impl DownweaveApp {
 }
 
 /// One line under the page title saying how things stand.
-fn greeting(active: usize, waiting: usize) -> String {
+fn greeting(active: usize, queued: usize, paused: usize) -> String {
     let mut parts = Vec::new();
     match active {
         0 => parts.push("Nothing is downloading".to_owned()),
         1 => parts.push("1 download in progress".to_owned()),
         n => parts.push(format!("{n} downloads in progress")),
     }
-    if waiting > 0 {
-        parts.push(format!("{waiting} waiting"));
+    if queued + paused > 0 {
+        parts.push(standing(queued, paused));
     }
     parts.join(" \u{00b7} ")
+}
+
+/// "2 waiting for their turn, 1 paused": a paused download waits for nothing.
+fn standing(queued: usize, paused: usize) -> String {
+    let queued = match queued {
+        0 => None,
+        1 => Some("1 waiting for its turn".to_owned()),
+        n => Some(format!("{n} waiting for their turn")),
+    };
+    let paused = (paused > 0).then(|| format!("{paused} paused"));
+    let parts: Vec<String> = queued.into_iter().chain(paused).collect();
+    if parts.is_empty() { "none".to_owned() } else { parts.join(" \u{00b7} ") }
 }
 
 /// A quiet placeholder line inside a card with nothing to list.

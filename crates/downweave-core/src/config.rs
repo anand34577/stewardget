@@ -43,8 +43,8 @@ impl Theme {
 #[serde(rename_all = "lowercase")]
 pub enum Accent {
     Violet,
-    Blue,
     #[default]
+    Blue,
     Teal,
     Green,
     Amber,
@@ -63,6 +63,27 @@ impl Accent {
             Accent::Green => "Green",
             Accent::Amber => "Amber",
             Accent::Rose => "Rose",
+        }
+    }
+}
+
+/// Language of the graphical front-end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    English,
+    Hindi,
+}
+
+impl Language {
+    pub const ALL: [Language; 2] = [Language::English, Language::Hindi];
+
+    /// Its own name, which everyone who wants it can read.
+    pub fn label(self) -> &'static str {
+        match self {
+            Language::English => "English",
+            Language::Hindi => "हिन्दी",
         }
     }
 }
@@ -233,6 +254,10 @@ pub struct Config {
     pub http1_only: bool,
     /// Resume unfinished downloads automatically on start-up.
     pub resume_on_start: bool,
+    /// Keep the computer from falling asleep while downloads run.
+    pub keep_awake: bool,
+    /// The video quality picked last, chosen again when a page offers it.
+    pub media_quality: Option<String>,
     /// Accept invalid TLS certificates. Dangerous; off by default.
     pub insecure_tls: bool,
     /// UI theme for the graphical front-ends.
@@ -252,6 +277,20 @@ pub struct Config {
     pub skipped_update: Option<String>,
     /// Accent colour of the desktop app.
     pub accent: Accent,
+    pub language: Language,
+    /// The browser extension has connected at least once.
+    pub browser_connected: bool,
+    /// The setup checklist on the Overview page was put away.
+    pub setup_done: bool,
+    /// Work together with the user's other computers ([`crate::Peer`]); off by default.
+    pub peer_sharing: bool,
+    /// Port the other computers connect to.
+    pub peer_port: u16,
+    /// This computer's id for them, made once.
+    pub device_id: String,
+    /// How it is called there; the computer's own name when empty.
+    pub device_label: String,
+    pub peers: Vec<crate::Peer>,
     /// Interface zoom of the desktop app (1.0 = 100 %).
     pub ui_scale: f32,
     /// Use the operating system's window title bar instead of Downweave's
@@ -395,19 +434,30 @@ impl Default for Config {
             proxy: None,
             http1_only: true,
             resume_on_start: true,
+            keep_awake: true,
+            media_quality: None,
             insecure_tls: false,
-            theme: Theme::Dark,
+            theme: Theme::System,
             api_enabled: true,
             api_port: DEFAULT_API_PORT,
             api_token: None,
             clipboard_monitor: true,
             notify_updates: true,
             skipped_update: None,
-            accent: Accent::Teal,
+            accent: Accent::Blue,
+            language: Language::English,
+            browser_connected: false,
+            setup_done: false,
+            peer_sharing: false,
+            peer_port: crate::DEFAULT_PEER_PORT,
+            device_id: String::new(),
+            device_label: String::new(),
+            peers: Vec::new(),
             ui_scale: 1.0,
             system_title_bar: false,
             remote_notify: crate::notifiers::RemoteNotify::default(),
-            auto_retry: 3,
+            // 20 s, 40 s, 80 s…: rides out about 20 minutes without internet.
+            auto_retry: 6,
             auto_retry_delay_secs: 20,
             schedule: Schedule::default(),
             queues: vec![Queue::default()],
@@ -478,10 +528,16 @@ impl Config {
         if self.api_token.as_deref().is_some_and(|t| t.trim().is_empty()) {
             self.api_token = None;
         }
+        if self.device_id.len() != 32 || !self.device_id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            self.device_id = crate::util::random_token();
+        }
+        if self.peer_port < 1024 || self.peer_port == self.api_port {
+            self.peer_port = crate::DEFAULT_PEER_PORT;
+        }
         if self.look_version < 1 {
-            // The new default accent differs from the app icon's violet.
+            // Violet was the default then; anyone still on it follows the current one.
             if self.accent == Accent::Violet {
-                self.accent = Accent::Teal;
+                self.accent = Accent::default();
             }
             self.look_version = 1;
         }
@@ -566,6 +622,12 @@ impl Config {
     /// An id no queue uses yet.
     pub fn next_queue_id(&self) -> QueueId {
         self.queues.iter().map(|q| q.id).max().unwrap_or(MAIN_QUEUE) + 1
+    }
+
+    /// What this computer is called on the user's other ones.
+    pub fn device_name(&self) -> String {
+        let label = self.device_label.trim();
+        if label.is_empty() { crate::computer_name() } else { label.chars().take(40).collect() }
     }
 
     /// The category of a file name: the first custom category listing its

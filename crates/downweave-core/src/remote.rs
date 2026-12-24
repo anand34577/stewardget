@@ -89,7 +89,7 @@ fn call(config: &Config, method: &str, path: &str, body: &str) -> Result<String,
     }
     if mcp && !config.mcp_enabled {
         return Err(RemoteError::Refused(
-            "MCP is switched off: turn it on in Downweave's Settings › AI & automation".into(),
+            "MCP is switched off: turn it on in Downweave's Settings › Video & AI".into(),
         ));
     }
     let port = config.api_port;

@@ -8,6 +8,7 @@ use downweave_core::{GrabOptions, GrabResult, NewDownload};
 
 use crate::app::DownweaveApp;
 use crate::icons::Icon;
+use crate::lang::Hint;
 use crate::widgets::{self, ButtonKind};
 
 enum Phase {
@@ -110,7 +111,7 @@ impl DownweaveApp {
             widgets::form_row(ui, "Page address", &p, |ui| {
                 let r = ui.add_enabled(
                     !running,
-                    widgets::input(&mut d.url).hint_text("https://example.com/downloads/").desired_width(f32::INFINITY),
+                    widgets::input(&mut d.url).hint("https://example.com/downloads/").desired_width(f32::INFINITY),
                 );
                 if std::mem::take(&mut d.focus) {
                     r.request_focus();
@@ -136,7 +137,7 @@ impl DownweaveApp {
                 ui.add_enabled(
                     !running,
                     widgets::input(&mut d.extensions)
-                        .hint_text("all kinds, or e.g. zip, iso, pdf")
+                        .hint("all kinds, or e.g. zip, iso, pdf")
                         .desired_width(f32::INFINITY),
                 );
             });
@@ -161,7 +162,7 @@ impl DownweaveApp {
             crate::dialogs::footer(ui, |ui| {
                 let can = !running && !d.url.trim().is_empty();
                 if widgets::button(ui, ButtonKind::Primary, Some(Icon::Search), "Find files", can, &p).clicked()
-                    || (can && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                    || (can && crate::dialogs::enter(ui))
                 {
                     start = true;
                 }
@@ -188,7 +189,8 @@ impl DownweaveApp {
             *d.phase.lock_ok() = Phase::Running;
             let (engine, phase, ctx2) = (self.engine.clone(), Arc::clone(&d.phase), ctx.clone());
             d.task = Some(self.runtime.spawn(async move {
-                let result = engine.grab_links(&url, &options).await.map_err(|e| e.to_string());
+                let result =
+                    engine.grab_links(&url, &options).await.map_err(|e| crate::table::plain_error(&e.to_string()));
                 *phase.lock_ok() = Phase::Done(result);
                 ctx2.request_repaint();
             }));

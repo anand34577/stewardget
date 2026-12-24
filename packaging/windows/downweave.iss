@@ -95,6 +95,11 @@ Name: "{autodesktop}\Downweave"; Filename: "{app}\downweave-gui.exe"; Tasks: des
 [Registry]
 ; The same value the app's "Start with your computer" setting writes.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Downweave"; ValueData: """{app}\downweave-gui.exe"" --background"; Tasks: startup
+; "downweave:" addresses, with which the browser extension starts the app. The
+; address itself is not passed on: any web page could open one.
+Root: HKA; Subkey: "Software\Classes\downweave"; ValueType: string; ValueData: "URL:Downweave"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\downweave"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\downweave\shell\open\command"; ValueType: string; ValueData: """{app}\downweave-gui.exe"" --background"
 
 [Run]
 Filename: "{app}\downweave-gui.exe"; Description: "Open Downweave"; Flags: nowait postinstall skipifsilent

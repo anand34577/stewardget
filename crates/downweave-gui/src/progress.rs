@@ -9,10 +9,11 @@
 
 use downweave_core::util::{format_bytes, format_duration, format_speed};
 use downweave_core::{DownloadId, DownloadView, Status};
-use egui::{Align, CornerRadius, Frame, Layout, Margin, RichText, Stroke, Ui, ViewportId, vec2};
+use egui::{Align, CornerRadius, Frame, Layout, Margin, Stroke, Ui, ViewportId, vec2};
 
 use crate::app::DownweaveApp;
 use crate::icons::Icon;
+use crate::lang::{RichText, Say, Tip};
 use crate::table::{Problem, file_exists, problem_of, status_label};
 use crate::theme::{self, Palette};
 use crate::widgets::{self, ButtonKind};
@@ -103,7 +104,7 @@ impl DownweaveApp {
         let own_bar = self.custom_frame;
         let pos = *w.pos.get_or_insert_with(|| crate::app::screen_spot(ctx, vec2(WIDTH, 420.0), nth));
         let builder = egui::ViewportBuilder::default()
-            .with_title(title.clone())
+            .with_title(crate::lang::own(title.clone()))
             .with_decorations(!own_bar)
             .with_position(pos)
             .with_app_id("dev.downweave.Downweave")
@@ -171,6 +172,10 @@ impl DownweaveApp {
             }
             Some(Action::Folder) => downweave_core::util::reveal_in_file_manager(&d.path)
                 .map_err(|e| downweave_core::Error::Io(e.to_string())),
+            Some(Action::Play) => {
+                self.play_now(d);
+                Ok(())
+            }
             Some(Action::ShowInList) => {
                 self.show_in_list(ctx, d.id);
                 Ok(())
@@ -188,7 +193,7 @@ impl DownweaveApp {
             None => Ok(()),
         };
         if action_taken {
-            w.error = result.err().map(|e| crate::app::capitalize(&e.to_string()));
+            w.error = result.err().map(|e| crate::table::plain_error(&e.to_string()));
         }
         open
     }
@@ -205,6 +210,8 @@ enum Action {
     Connections(usize),
     Open,
     Folder,
+    /// Watch it while it arrives.
+    Play,
     ShowInList,
     NeverAnnounce,
     Close,
@@ -245,7 +252,7 @@ fn close_when_done(ui: &mut Ui, p: &Palette, w: &mut ProgressWindow) {
 fn close_when_done_width(ui: &Ui) -> f32 {
     let font = egui::FontId::proportional(13.0);
     // The box (18), its gap (8) and a little air before the control on its left.
-    ui.painter().layout_no_wrap(CLOSE_WHEN_DONE.to_owned(), font, egui::Color32::WHITE).size().x + 34.0
+    ui.painter().lay(CLOSE_WHEN_DONE.to_owned(), font, egui::Color32::WHITE).size().x + 34.0
 }
 
 /// File icon, name and where it comes from.
@@ -258,8 +265,7 @@ fn header(ui: &mut Ui, p: &Palette, d: &DownloadView) {
             ui.add(
                 egui::Label::new(RichText::new(&d.file_name).size(15.0).family(theme::semi()).color(p.text)).truncate(),
             );
-            ui.add(egui::Label::new(RichText::new(&d.url).size(12.0).color(p.text_dim)).truncate())
-                .on_hover_text(&d.url);
+            ui.add(egui::Label::new(RichText::new(&d.url).size(12.0).color(p.text_dim)).truncate()).tip(&d.url);
         });
     });
 }
@@ -285,16 +291,16 @@ fn running_body(
             ui.label(RichText::new("Speed limit").color(p.text_dim));
             let current = d.options.speed_limit;
             let label = |v: u64| if v == 0 { "Unlimited".to_owned() } else { format!("{}/s", format_bytes(v)) };
-            widgets::dropdown(p, ("progress-limit", d.id)).width(120.0).selected_text(label(current)).show_ui(
-                ui,
-                |ui| {
+            widgets::dropdown(p, ("progress-limit", d.id))
+                .width(120.0)
+                .selected_text(crate::lang::own(label(current)))
+                .show_ui(ui, |ui| {
                     for v in LIMITS {
-                        if ui.selectable_label(current == v, label(v)).clicked() && v != current {
+                        if ui.selectable_label(current == v, crate::lang::own(label(v))).clicked() && v != current {
                             action = Some(Action::Limit(v));
                         }
                     }
-                },
-            );
+                });
             if can_change_connections(d) {
                 ui.add_space(10.0);
                 ui.label(RichText::new("Connections").color(p.text_dim));
@@ -361,11 +367,18 @@ fn running_body(
             *details = !*details;
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::button(ui, ButtonKind::Ghost, None, "Close", true, p).on_hover_text("Esc").clicked() {
+            if widgets::button(ui, ButtonKind::Ghost, None, "Close", true, p).tip("Esc").clicked() {
                 action = Some(Action::Close);
             }
             if widgets::icon_button(ui, Icon::FolderOpen, "Show in folder", p).clicked() {
                 action = Some(Action::Folder);
+            }
+            if crate::app::DownweaveApp::can_play(d)
+                && widgets::button(ui, ButtonKind::Tool, Some(Icon::Video), "Play now", true, p)
+                    .tip("Watch or listen while it downloads")
+                    .clicked()
+            {
+                action = Some(Action::Play);
             }
             if d.status == Status::Failed && widgets::icon_button(ui, Icon::Link, "Show in the list", p).clicked() {
                 action = Some(Action::ShowInList);
@@ -422,7 +435,7 @@ fn complete_body(ui: &mut Ui, p: &Palette, d: &DownloadView, w: &ProgressWindow)
             action = Some(Action::Folder);
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::button(ui, ButtonKind::Ghost, None, "Close", true, p).on_hover_text("Esc").clicked() {
+            if widgets::button(ui, ButtonKind::Ghost, None, "Close", true, p).tip("Esc").clicked() {
                 action = Some(Action::Close);
             }
         });
@@ -438,7 +451,7 @@ fn complete_body(ui: &mut Ui, p: &Palette, d: &DownloadView, w: &ProgressWindow)
                 )
                 .sense(egui::Sense::click()),
             )
-            .on_hover_text("Turn it back on in Settings › Notifications.")
+            .tip("Turn it back on in Settings › General.")
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         if r.clicked() {
             action = Some(Action::NeverAnnounce);
@@ -484,7 +497,7 @@ fn facts(ui: &mut Ui, p: &Palette, d: &DownloadView) {
     let font = egui::FontId::proportional(crate::theme::size::MD);
     let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), LINE * 3.0), egui::Sense::hover());
     let painter = ui.painter().with_clip_rect(area);
-    let width = |t: &str| painter.layout_no_wrap(t.to_owned(), font.clone(), p.text).size().x;
+    let width = |t: &str| painter.lay(t.to_owned(), font.clone(), p.text).size().x;
     // The left half gets a little more: "1,023 MiB (100.0%)" is the longest value.
     let halves = [(0.0, area.width() * 0.56), (area.width() * 0.56, area.width() * 0.44)];
     for (side, (x, w)) in halves.into_iter().enumerate() {
@@ -492,15 +505,15 @@ fn facts(ui: &mut Ui, p: &Palette, d: &DownloadView) {
         let label_w = column().map(|r| width(r.0)).fold(0.0, f32::max) + 14.0;
         for (line, (label, value, color)) in column().enumerate() {
             let at = area.left_top() + vec2(x, LINE * (line as f32 + 0.5));
-            painter.text(at, egui::Align2::LEFT_CENTER, *label, font.clone(), p.text_dim);
+            painter.say(at, egui::Align2::LEFT_CENTER, *label, font.clone(), p.text_dim);
             let value = widgets::fit_text(&painter, value, &font, w - label_w - 8.0);
-            painter.text(at + vec2(label_w, 0.0), egui::Align2::LEFT_CENTER, value, font.clone(), *color);
+            painter.say(at + vec2(label_w, 0.0), egui::Align2::LEFT_CENTER, value, font.clone(), *color);
         }
     }
     if d.status == Status::Failed
         && let Some(error) = &d.error
     {
-        ui.add(egui::Label::new(RichText::new(crate::app::capitalize(error)).size(12.0).color(p.red)).wrap());
+        ui.add(egui::Label::new(RichText::new(crate::table::plain_error(error)).size(12.0).color(p.red)).wrap());
         let hint =
             crate::table::problem_hint(crate::table::problem_of(d).unwrap_or(crate::table::Problem::Other), error);
         if !hint.is_empty() {

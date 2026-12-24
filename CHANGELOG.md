@@ -6,6 +6,58 @@ All notable changes to Downweave (StewardGet before 0.17, Velox before 0.7) are 
 
 ## [Unreleased]
 
+### Added
+- **Look inside an online ZIP** and download only the files you need.
+- **Carry on elsewhere**: pack an unfinished download into one `.downweave` file and finish it on another computer. Cookies are not packed.
+- **Play while it downloads**, in the browser or VLC; skipping ahead fetches that part first.
+- **Send to phone** with a QR code, straight over your Wi-Fi. The link ends when the window closes.
+- **Work with my other computers** (Settings > Network, off by default): connected computers fetch part of a download and send each other finished files, encrypted.
+- **Check and repair a file**: fetches only damaged parts, using a ZIP's own checksums, a .torrent/.meta4/.metalink list or a copy on a connected computer.
+- **Hindi.** Menus, pages, messages and settings can be shown in Hindi: Settings > Appearance > Language, or on the first start. The browser extension, the command line and phone or email messages stay in English.
+- **A setup checklist** on the Overview page: folder, browser, start with the computer, first download and video helper, each with a button. It goes away when done, and Help > Setup checklist brings it back.
+- **Move a download from the browser to Downweave.** The extension's popup lists what the browser is downloading, with Move and Move all. The toolbar button's right-click menu has the same. A moved download starts again from the beginning.
+- **Start Downweave from the browser.** When the app is closed, the extension's popup has a button for it, and a notification says that the browser kept a download and offers to move it. This needs Downweave to be installed with its installer.
+- **Download only the selected links** of a page, from the right-click menu.
+- **Pause for a while**: 15 minutes to 2 hours, in the Tasks and tray menus. The downloads then continue by themselves.
+- **Open when finished** for a single download, in its right-click menu. Programs and scripts are only shown in their folder.
+- The Add and New download windows offer the folder used last for the same site.
+- A download stopped by a full drive continues by itself once there is room again.
+- **Help inside the app**: getting started, what to do when a download fails, and what the words mean. The Help menu also opens the setup guide again and shows recent messages.
+- **The computer stays awake while something downloads.** The screen can still switch off. Turn it off in Settings > General.
+- Notifications have **Open** and **Show in folder**, and say why a download failed.
+- The tray menu can add a download, set the speed limit, choose what happens when everything is finished, and open the download folder.
+- The status bar shows a lost connection, a used-up monthly limit, and what happens when all downloads are done. Its speed limit menu has a custom value.
+- A panel for several selected downloads: total size, counts and actions.
+- **Test proxy** in Settings > Network, ready-made file categories, and buttons that fill in the program to run after a download.
+- **Save it anyway** for a file that is empty on the site.
+- ffmpeg can be installed with a button from the video window, and the last video quality is remembered.
+
+### Changed
+- The queue moves in a download's menu are now in one "Queue" submenu.
+- New installs start with the blue accent instead of teal, and the logo and icons are blue. Existing settings keep their colour; change it in Settings > Appearance.
+- **Speed and data limits are a number and a unit.** "5" can no longer mean 5 bytes per second, and an unusually low limit shows a warning.
+- **Settings save by themselves on every page.** Reset this page can be undone. Rarely needed options are folded away, and the search finds every setting and jumps to it.
+- Errors are plain sentences with the likely fix as the main button, in the list, History and notifications.
+- Sizes are shown as KB, MB and GB. "AI & automation" is now "Video & AI".
+- Request headers are typed in two boxes, a name and a value.
+- History rows show Open, Show in folder and a menu with labels.
+- Pasting links works on every page. Lines that are not links are left out and counted.
+- The extension sends files before images when it takes all links of a page, and says when the list was cut.
+
+### Fixed
+- **The extension misses fewer downloads.** It tries again when the app is slow or busy, and picks up downloads that the browser didn't announce the usual way.
+- **The window buttons fill the corner** of the title bar, and no label covers the field below them.
+- The New download window shows the end of a long folder or file name, and its messages are no longer cut off. The list of links uses the whole window.
+- **A few links that don't answer no longer hold up the others.** They give their place to the next download and are tried again later. An invalid certificate fails at once.
+- **Links are saved before the app says they were added**, so a crash or power cut right afterwards doesn't lose them.
+- Enter on Cancel cancels. Before, it could delete the file.
+- Shutting down when finished waits while a download is paused. When some failed, the message says how many and leaves two minutes to cancel, instead of claiming that all are finished.
+- Duplicate files go to the Recycle Bin when that is switched on.
+- The settings backup leaves out passwords and access tokens. Older backup files may still contain them.
+- Restoring a file that is not a Downweave backup is refused. Before, it could reset every setting.
+- A download with no connection says so. It no longer claims to run at full speed or guesses the time left.
+- A click outside the Add window doesn't throw away what was typed.
+
 ## [0.17.0] - 2026-12-23
 
 ### Added

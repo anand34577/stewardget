@@ -12,13 +12,14 @@ use downweave_core::{
     ApiState, Capture, Category, CloseAction, Config, DownloadId, DownloadView, Engine, EngineSnapshot, MAIN_QUEUE,
     QueueId, Status, Theme,
 };
-use egui::{Align, Align2, Color32, CornerRadius, FontId, Frame, Layout, Margin, RichText, Sense, Stroke, Ui, vec2};
+use egui::{Align, Align2, Color32, CornerRadius, FontId, Frame, Layout, Margin, Sense, Stroke, Ui, vec2};
 use tokio::runtime::Runtime;
 
 use crate::capture::{CaptureWindow, Inbox};
 use crate::details::HashJob;
 use crate::dialogs::{AddDialog, ConfirmRemove, ConfirmRestart, PropertiesDialog, RefreshDialog, Welcome};
 use crate::icons::{self, Icon};
+use crate::lang::{Hint, RichText, Say, Tip};
 use crate::queues::QueueDialog;
 use crate::table::{SortKey, TableState};
 use crate::theme::{self, Palette};
@@ -59,7 +60,7 @@ impl ListFilter {
         match self {
             ListFilter::All => "All downloads".into(),
             ListFilter::Active => "Downloading".into(),
-            ListFilter::Waiting => "Waiting".into(),
+            ListFilter::Waiting => "Not running".into(),
             ListFilter::Completed => "Completed".into(),
             ListFilter::Failed => "Failed".into(),
             ListFilter::Category(c) => config.category_label(c),
@@ -156,15 +157,37 @@ pub struct DownweaveApp {
     pub refresh: Option<RefreshDialog>,
     pub properties: Option<PropertiesDialog>,
     pub settings_draft: Option<Config>,
+    language: downweave_core::Language,
+    /// The setup checklist was asked for, whether or not it is finished.
+    pub checklist_open: bool,
+    /// What the checklist learnt is saved once per run at most.
+    pub setup_noted: (bool, bool),
+    pub assist: crate::assist::Assist,
     pub settings_base: Option<Config>,
     pub settings_last_attempt: Option<Config>,
     pub settings_auto_error: Option<String>,
     pub settings_tab: crate::settings::Tab,
     pub settings_search: String,
+    /// Every setting, for the search box and Ctrl+K, and the search text it was made for.
+    pub settings_index: Option<(String, Vec<crate::settings::Entry>)>,
+    /// The settings before "Reset this page" or deleting a category.
+    pub settings_undo: Option<Config>,
     pub updates: crate::updates::Updates,
     pub palette_box: Option<crate::palette::Palette>,
-    pub limit_text: String,
     pub toasts: Vec<Toast>,
+    /// What the messages in the corner said, newest last, for reading them later.
+    pub message_log: std::collections::VecDeque<(u64, String, Color32)>,
+    pub messages_open: bool,
+    /// The monthly data limit is used up, as of the last snapshot.
+    pub cap_hit: bool,
+    /// Everything that ran or waited since "when all finish" was chosen.
+    pub batch: std::collections::HashSet<DownloadId>,
+    /// Said already that paused downloads hold up "when all finish".
+    hold_told: bool,
+    /// The speed limit being typed under "Custom\u{2026}" in the status bar.
+    pub limit_dialog: Option<u64>,
+    /// The page of the built-in guide that is open.
+    pub help_open: Option<usize>,
     /// Outcomes of fresh links asked of yt-dlp ("Refresh link" on a video),
     /// reported as toasts on the next frame.
     renewals: std::sync::Arc<std::sync::Mutex<Vec<Result<(), String>>>>,
@@ -198,6 +221,8 @@ pub struct DownweaveApp {
     /// The "find files on a web page" window.
     pub grab_dialog: Option<crate::grab::GrabDialog>,
     pub media_dialog: Option<crate::media::MediaDialog>,
+    /// ZIPs, carrying on, repairs, the phone and other computers.
+    pub extras: crate::extras::Extras,
     pub tools: crate::toolbox::ToolsState,
     /// Results of "Send test" in the notification settings.
     pub notify_tests: crate::push::TestResults,
@@ -214,7 +239,7 @@ pub struct DownweaveApp {
     /// Another program (e.g. the installer) asked Downweave to quit.
     quit_requested: Arc<AtomicBool>,
     /// Another launch of Downweave asked for the window.
-    show_requested: Arc<AtomicBool>,
+    pub show_requested: Arc<AtomicBool>,
     /// Minimise on the first frame (`--background`).
     start_minimized: bool,
     /// The window is cloaked (Windows) until it has been put away, so a login
@@ -343,14 +368,26 @@ impl DownweaveApp {
             refresh: None,
             properties: None,
             settings_draft: None,
+            language: Default::default(),
+            checklist_open: false,
+            setup_noted: (false, false),
+            assist: Default::default(),
             settings_base: None,
             settings_last_attempt: None,
             settings_auto_error: None,
             settings_tab: crate::settings::Tab::General,
             settings_search: String::new(),
+            settings_index: None,
+            settings_undo: None,
             updates: Default::default(),
             palette_box: None,
-            limit_text: String::new(),
+            cap_hit: false,
+            batch: Default::default(),
+            hold_told: false,
+            message_log: Default::default(),
+            messages_open: false,
+            limit_dialog: None,
+            help_open: None,
             toasts: Vec::new(),
             renewals: Default::default(),
             pending_removal: None,
@@ -370,6 +407,7 @@ impl DownweaveApp {
             queue_dialog: None,
             category_dialog: None,
             grab_dialog: None,
+            extras: Default::default(),
             media_dialog: None,
             tools: Default::default(),
             notify_tests: Default::default(),
@@ -434,6 +472,14 @@ impl DownweaveApp {
     /// Applies theme, accent and zoom from the settings. Cheap when nothing changed.
     pub fn apply_appearance(&mut self, ctx: &egui::Context) {
         let config = self.engine.config();
+        if self.language != config.language {
+            self.language = config.language;
+            crate::lang::set(config.language);
+            // Its menu is made once, in one language.
+            if self.tray.take().is_some() {
+                self.tray = crate::tray::Tray::new(ctx, crate::ICON_RGBA.to_vec(), 128);
+            }
+        }
         let palette = Palette::new(config.theme, config.accent, system_dark(ctx));
         let scale = config.ui_scale;
         let unchanged =
@@ -449,7 +495,12 @@ impl DownweaveApp {
     }
 
     pub fn toast(&mut self, text: impl Into<String>, color: Color32) {
-        self.toasts.push(Toast { text: text.into(), color, born: Instant::now() });
+        let text = text.into();
+        self.message_log.push_back((downweave_core::util::now_unix(), text.clone(), color));
+        if self.message_log.len() > 100 {
+            self.message_log.pop_front();
+        }
+        self.toasts.push(Toast { text, color, born: Instant::now() });
     }
 
     /// Opens a file or folder with the system's default program; says so when that fails.
@@ -471,7 +522,7 @@ impl DownweaveApp {
     pub fn report(&mut self, result: Result<(), downweave_core::Error>) {
         if let Err(e) = result {
             let red = self.palette.red;
-            self.toast(capitalize(&e.to_string()), red);
+            self.toast(crate::table::plain_error(&e.to_string()), red);
         }
     }
 
@@ -571,6 +622,14 @@ impl DownweaveApp {
         self.add = Some(dialog);
     }
 
+    /// The Add window, explaining how to write a numbered series of links.
+    pub fn open_series(&mut self) {
+        self.open_add(None);
+        if let Some(add) = &mut self.add {
+            add.series = true;
+        }
+    }
+
     pub fn open_refresh(&mut self, d: &DownloadView) {
         // A video found through yt-dlp: yt-dlp fetches the fresh link itself, so
         // there is no need to find the video in the browser again.
@@ -600,6 +659,7 @@ impl DownweaveApp {
     /// Closes the window for real: no "keep running" prompt.
     pub fn quit(&mut self, ctx: &egui::Context) {
         self.commit_removal();
+        self.leave_settings(ctx);
         self.quitting = true;
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
@@ -620,11 +680,16 @@ impl DownweaveApp {
         }
         let mut links = Vec::new();
         for file in files {
+            if file.path().extension().is_some_and(|e| e.eq_ignore_ascii_case(downweave_core::CARRY_EXTENSION)) {
+                return self.open_carried(file.path());
+            }
             // Big files are not link lists; don't read a dropped video into memory.
             if std::fs::metadata(file.path()).is_ok_and(|m| m.len() > 16 * 1024 * 1024) {
                 continue;
             }
             let text = file.bytes().map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+            // An internet shortcut (.url) holds its address as "URL=https://…".
+            let text = text.replace("\nURL=", "\n");
             links.extend(
                 downweave_core::util::split_links(&text)
                     .into_iter()
@@ -633,7 +698,7 @@ impl DownweaveApp {
         }
         if links.is_empty() {
             let yellow = self.palette.yellow;
-            self.toast("No http(s) links in the dropped file", yellow);
+            self.toast("There are no links in the dropped file", yellow);
         } else {
             self.open_add(Some(links.join("\n")));
         }
@@ -646,6 +711,8 @@ impl DownweaveApp {
         self.settings_auto_error = None;
         self.autostart = Some(crate::autostart::is_enabled());
         self.settings_tab = tab;
+        self.settings_search.clear();
+        self.settings_undo = None;
         self.page = Page::Settings;
     }
 
@@ -660,11 +727,21 @@ impl DownweaveApp {
     }
 
     pub fn pause_selected(&mut self) {
-        let ids: Vec<_> = self.selected_views().iter().filter(|d| d.status.can_pause()).map(|d| d.id).collect();
-        for id in ids {
-            let r = self.engine.pause(id);
-            self.report(r);
+        let views: Vec<_> = self.selected_views().into_iter().filter(|d| d.status.can_pause()).cloned().collect();
+        for d in views {
+            self.pause_one(&d);
         }
+    }
+
+    /// Pauses a download, and says so when the site won't let it continue later.
+    pub fn pause_one(&mut self, d: &DownloadView) {
+        let starts_over = d.status == Status::Downloading && !d.resumable && d.downloaded > 0;
+        let r = self.engine.pause(d.id);
+        if r.is_ok() && starts_over {
+            let yellow = self.palette.yellow;
+            self.toast("Paused. This site doesn't allow continuing, so it will start from the beginning.", yellow);
+        }
+        self.report(r);
     }
 
     /// Restarting throws data away, so it is confirmed when there is any.
@@ -766,6 +843,7 @@ impl DownweaveApp {
                 let r = self.engine.remove(id, false);
                 self.report(r);
             }
+            self.engine.save_now();
             self.hidden_gen += 1;
         }
     }
@@ -786,7 +864,7 @@ impl DownweaveApp {
                 };
                 if links.is_empty() {
                     let yellow = self.palette.yellow;
-                    self.toast("No http(s) links found in that file", yellow);
+                    self.toast("There are no links in that file", yellow);
                 } else {
                     self.open_add(Some(links.join("\n")));
                 }
@@ -827,9 +905,11 @@ impl DownweaveApp {
         // Downloads that appeared since the last look and are about to run.
         let mut new_running = Vec::new();
         let (mut finished_names, mut failed_names) = (Vec::new(), Vec::new());
+        let mut finished_path = None;
         let completion_dialog = self.cfg.completion_dialog;
         // Finished downloads to show in their own "Download complete" window.
         let mut announce = Vec::new();
+        let mut changed = Vec::new();
         for d in &self.snap.downloads {
             let prev = self.last_status.insert(d.id, d.status);
             if prev != Some(d.status) {
@@ -848,9 +928,11 @@ impl DownweaveApp {
                 new_running.push(d.id);
             }
             if prev.is_some_and(|p| p != d.status) {
+                changed.push(d.clone());
                 match d.status {
                     Status::Completed => {
                         finished_names.push(d.file_name.clone());
+                        finished_path = Some(d.path.clone());
                         if completion_dialog {
                             announce.push(d.id);
                         } else {
@@ -859,8 +941,11 @@ impl DownweaveApp {
                         }
                     }
                     Status::Failed => {
-                        failed_names.push(d.file_name.clone());
-                        events.push((format!("Failed: {}", d.file_name), self.palette.red));
+                        let why = d.error.as_deref().map_or_else(String::new, crate::table::plain_error);
+                        let name = widgets::brief_name(&d.file_name);
+                        let text = if why.is_empty() { name } else { format!("{name}: {why}") };
+                        events.push((format!("Failed \u{2013} {text}"), self.palette.red));
+                        failed_names.push(text);
                     }
                     _ => {}
                 }
@@ -877,13 +962,19 @@ impl DownweaveApp {
         for id in announce {
             self.announce_completion(id);
         }
+        for d in &changed {
+            self.assist_changed(d);
+        }
+        self.assist_tick();
         let finished = !finished_names.is_empty();
         let in_background = !in_sight(ctx);
         if self.cfg.notifications
             && in_background
             && let Some((summary, body)) = crate::notify::describe(&finished_names, &failed_names)
         {
-            crate::notify::show(summary, body);
+            // Buttons only make sense for one file.
+            let file = finished_path.filter(|_| finished_names.len() == 1 && failed_names.is_empty());
+            crate::notify::show(summary, body, file, self.show_requested.clone(), ctx.clone());
         }
         // One lookup set per frame: checking each id against the whole list was
         // quadratic and showed up with thousands of downloads.
@@ -907,16 +998,42 @@ impl DownweaveApp {
     fn watch_queue_end(&mut self) {
         if self.after_all == AfterAll::Nothing {
             self.had_work = false;
+            self.hold_told = false;
+            self.batch.clear();
             self.power_countdown = None;
             return;
         }
-        let busy = self.snap.downloads.iter().any(|d| d.status.is_active() || d.status == Status::Queued);
+        let mut busy = false;
+        for d in &self.snap.downloads {
+            // One that failed but tries again later is still to be done.
+            if d.status.is_active() || d.status == Status::Queued || d.retry_in.is_some() {
+                busy = true;
+                self.batch.insert(d.id);
+            }
+        }
         if busy {
             self.had_work = true;
+            self.hold_told = false;
             self.power_countdown = None;
-        } else if self.had_work && self.power_countdown.is_none() {
-            self.power_countdown = Some(Instant::now());
+            return;
         }
+        if !self.had_work || self.power_countdown.is_some() {
+            return;
+        }
+        // Paused by hand or for a decision: not finished, so nothing is shut down.
+        let paused = self.snap.downloads.iter().any(|d| d.status == Status::Paused && self.batch.contains(&d.id));
+        if paused {
+            if !self.hold_told {
+                self.hold_told = true;
+                let (text, yellow) = (
+                    format!("\u{201c}{}\u{201d} waits: a download is paused", self.after_all.label()),
+                    self.palette.yellow,
+                );
+                self.toast(text, yellow);
+            }
+            return;
+        }
+        self.power_countdown = Some(Instant::now());
     }
 
     pub fn run_after_all(&mut self, ctx: &egui::Context) {
@@ -924,6 +1041,7 @@ impl DownweaveApp {
         self.after_all = AfterAll::Nothing;
         self.power_countdown = None;
         self.had_work = false;
+        self.batch.clear();
         let result = match action {
             AfterAll::Nothing => Ok(()),
             AfterAll::Quit => {
@@ -944,8 +1062,8 @@ impl DownweaveApp {
     }
 
     /// IDM-style clipboard monitoring: copying a file link offers to download it.
-    /// Runs every pass, also while the window is minimised, and brings the
-    /// window forward for the offer when it is in the background.
+    /// Runs every pass, also while the window is minimised. In the background the
+    /// offer comes in a small window that doesn't take the keyboard.
     fn watch_clipboard(&mut self, ctx: &egui::Context) {
         if self.clipboard_checked.elapsed() < Duration::from_millis(900) || self.add.is_some() {
             return;
@@ -967,17 +1085,12 @@ impl DownweaveApp {
         self.clipboard_last = Some(text.clone());
         let candidate = text.trim();
         if looks_like_file_link(candidate, &self.cfg) && !self.snap.downloads.iter().any(|d| d.url == candidate) {
-            let minimized =
-                ctx.input(|i| i.raw.viewports.get(&egui::ViewportId::ROOT).and_then(|v| v.minimized).unwrap_or(false));
-            if (self.hidden || minimized) && self.capture.is_none() {
+            if !ctx.input(|i| i.focused) && self.capture.is_none() {
                 // Offer it in the small new-download window and leave the main window where it is.
                 self.inbox.lock_ok().push_back(vec![downweave_core::NewDownload::new(candidate)]);
                 ctx.request_repaint();
             } else {
                 self.open_add(Some(candidate.to_owned()));
-                if !ctx.input(|i| i.focused) {
-                    self.show_window(ctx);
-                }
             }
         }
     }
@@ -995,9 +1108,14 @@ impl DownweaveApp {
             || self.close_prompt.is_some()
             || self.capture.is_some()
             || self.media_dialog.is_some()
+            || self.extras.open()
             || self.grab_dialog.is_some()
             || self.history.confirm_clear
             || self.shortcuts_open
+            || self.limit_dialog.is_some()
+            || self.messages_open
+            || self.help_open.is_some()
+            || self.welcome.is_some()
             || self.palette_box.is_some()
     }
 
@@ -1019,10 +1137,12 @@ impl DownweaveApp {
         if self.any_dialog() {
             return;
         }
-        let typing = ctx.memory(|m| m.focused().is_some());
+        // A focused button is not typing: paste and the other shortcuts still work.
+        let focused = ctx.memory(|m| m.focused());
+        let typing = focused.is_some_and(|id| egui::TextEdit::load_state(ctx, id).is_some());
         let keys = ctx.input(|i| {
             let paste = i.events.iter().find_map(|e| match e {
-                egui::Event::Paste(text) if text.contains("://") => Some(text.clone()),
+                egui::Event::Paste(text) => Some(text.clone()),
                 _ => None,
             });
             let cmd = i.modifiers.command;
@@ -1032,11 +1152,11 @@ impl DownweaveApp {
                 import: cmd && i.key_pressed(egui::Key::O),
                 settings: cmd && i.key_pressed(egui::Key::Comma),
                 paste,
-                space: i.key_pressed(egui::Key::Space),
+                space: focused.is_none() && i.key_pressed(egui::Key::Space),
                 delete: i.key_pressed(egui::Key::Delete),
                 shift: i.modifiers.shift,
                 select_all: cmd && i.key_pressed(egui::Key::A),
-                enter: i.key_pressed(egui::Key::Enter),
+                enter: focused.is_none() && i.key_pressed(egui::Key::Enter),
                 properties: i.key_pressed(egui::Key::F2) || (i.modifiers.alt && i.key_pressed(egui::Key::Enter)),
                 escape: i.key_pressed(egui::Key::Escape),
                 step: if i.key_pressed(egui::Key::ArrowDown) {
@@ -1071,11 +1191,20 @@ impl DownweaveApp {
             }
             self.focus_search = true;
         }
-        if typing || self.page != Page::Downloads {
+        if typing {
             return;
         }
+        // Pasting a link works wherever you are.
         if let Some(text) = keys.paste {
-            self.open_add(Some(text));
+            if crate::dialogs::has_links(&text) {
+                self.open_add(Some(text));
+            } else {
+                let yellow = self.palette.yellow;
+                self.toast("There is no link on the clipboard", yellow);
+            }
+        }
+        if self.page != Page::Downloads {
+            return;
         }
         if keys.escape {
             self.selection.clear();
@@ -1164,7 +1293,7 @@ impl DownweaveApp {
                 ui.add_space(4.0);
                 let add = if compact { "Add" } else { "Add download" };
                 if widgets::button(ui, ButtonKind::Primary, Some(Icon::Plus), add, true, &p)
-                    .on_hover_text("Add downloads (Ctrl+N)")
+                    .tip("Add downloads (Ctrl+N)")
                     .clicked()
                 {
                     self.open_add(None);
@@ -1175,7 +1304,7 @@ impl DownweaveApp {
                 if room < 120.0 {
                     // No room for the box: a button opens the command palette, which also finds downloads.
                     if widgets::button(ui, ButtonKind::Tool, Some(Icon::Search), "", true, &p)
-                        .on_hover_text("Search (Ctrl+K)")
+                        .tip("Search (Ctrl+K)")
                         .clicked()
                     {
                         self.open_palette();
@@ -1195,13 +1324,13 @@ impl DownweaveApp {
         if let Some(q) = self.shown_queue() {
             let name = self.engine.config().queue(q).name.clone();
             if widgets::button(ui, ButtonKind::Ghost, Some(Icon::Pause), label("Stop queue"), true, &p)
-                .on_hover_text(format!("Pause every download of {name}"))
+                .tip(format!("Pause every download of {name}"))
                 .clicked()
             {
                 self.engine.stop_queue(q);
             }
             if widgets::button(ui, ButtonKind::Ghost, Some(Icon::Play), label("Start queue"), true, &p)
-                .on_hover_text(format!("Resume the paused and failed downloads of {name}"))
+                .tip(format!("Resume the paused and failed downloads of {name}"))
                 .clicked()
             {
                 self.engine.start_queue(q);
@@ -1211,13 +1340,13 @@ impl DownweaveApp {
             let can_pause = self.tally.count(|s| s.is_active() || s == Status::Queued) > 0;
             let can_start = self.tally.count(|s| matches!(s, Status::Paused | Status::Failed)) > 0;
             if widgets::button(ui, ButtonKind::Ghost, Some(Icon::Pause), label("Pause all"), can_pause, &p)
-                .on_hover_text("Pause everything")
+                .tip("Pause everything")
                 .clicked()
             {
                 self.engine.pause_all();
             }
             if widgets::button(ui, ButtonKind::Ghost, Some(Icon::Play), label("Start all"), can_start, &p)
-                .on_hover_text("Resume every paused or failed download")
+                .tip("Resume every paused or failed download")
                 .clicked()
             {
                 self.engine.resume_all();
@@ -1240,35 +1369,35 @@ impl DownweaveApp {
         let n = sel.len();
         let label = |s: &'static str| if compact { "" } else { s };
         if widgets::button(ui, ButtonKind::Tool, Some(Icon::Trash), label("Remove"), true, &p)
-            .on_hover_text("Remove selected (Delete; Shift+Delete also deletes files)")
+            .tip("Remove selected (Delete; Shift+Delete also deletes files)")
             .clicked()
         {
             self.remove_selected(false);
         }
         if can_refresh
             && widgets::button(ui, ButtonKind::Tool, Some(Icon::Link), label("Refresh link"), true, &p)
-                .on_hover_text("The link expired? Capture a fresh one and continue where it stopped")
+                .tip("The link expired? Capture a fresh one and continue where it stopped")
                 .clicked()
             && let Some(d) = self.single_selected()
         {
             self.open_refresh(&d);
         }
-        if widgets::button(ui, ButtonKind::Tool, Some(Icon::Retry), label("Restart"), true, &p)
-            .on_hover_text("Download again from scratch")
+        if widgets::button(ui, ButtonKind::Tool, Some(Icon::Retry), label("Start over"), true, &p)
+            .tip("Download it again from the beginning")
             .clicked()
         {
             self.restart_selected();
         }
         if can_pause
             && widgets::button(ui, ButtonKind::Ghost, Some(Icon::Pause), "Pause", true, &p)
-                .on_hover_text("Pause selected (Space)")
+                .tip("Pause selected (Space)")
                 .clicked()
         {
             self.pause_selected();
         }
         if can_resume
             && widgets::button(ui, ButtonKind::Ghost, Some(Icon::Play), "Resume", true, &p)
-                .on_hover_text("Resume selected (Space)")
+                .tip("Resume selected (Space)")
                 .clicked()
         {
             self.resume_selected();
@@ -1284,7 +1413,7 @@ impl DownweaveApp {
                     .extend()
                     .sense(Sense::click()),
             )
-            .on_hover_text("Clear the selection (Esc)")
+            .tip("Clear the selection (Esc)")
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         if r.clicked() {
             self.selection.clear();
@@ -1298,14 +1427,14 @@ impl DownweaveApp {
         let r = ui
             .add_sized(
                 vec2(width, theme::CONTROL_H),
-                widgets::input(&mut self.search).hint_text("Search downloads").margin(Margin {
+                widgets::input(&mut self.search).hint("Search downloads").margin(Margin {
                     left: 34,
                     right: if roomy { 54 } else { 10 },
                     top: 5,
                     bottom: 5,
                 }),
             )
-            .on_hover_text("Search names and links (Ctrl+F). Ctrl+K finds any page, setting or action.");
+            .tip("Search names and links (Ctrl+F). Ctrl+K finds any page, setting or action.");
         let focused = r.has_focus();
         icons::paint(
             ui.painter(),
@@ -1315,7 +1444,7 @@ impl DownweaveApp {
         );
         if roomy && !r.has_focus() && self.search.is_empty() {
             // Keyboard hint, like a key cap.
-            let galley = ui.painter().layout_no_wrap("Ctrl K".to_owned(), FontId::proportional(11.0), p.text_dim);
+            let galley = ui.painter().lay("Ctrl F".to_owned(), FontId::proportional(11.0), p.text_dim);
             let key = egui::Rect::from_min_size(
                 egui::pos2(r.rect.right() - galley.size().x - 20.0, r.rect.center().y - 10.0),
                 vec2(galley.size().x + 12.0, 20.0),
@@ -1341,8 +1470,8 @@ impl DownweaveApp {
 
     fn more_menu(&mut self, ui: &mut Ui) {
         let p = self.palette;
-        if menu_item(ui, &p, Icon::Layers, "Batch download…", true) {
-            self.open_add(Some("https://example.com/files/image[001-100].jpg".into()));
+        if menu_item(ui, &p, Icon::Layers, "Numbered series of files…", true) {
+            self.open_series();
             ui.close();
         }
         if menu_item(ui, &p, Icon::Import, "Import links from file…  Ctrl+O", true) {
@@ -1356,7 +1485,7 @@ impl DownweaveApp {
         }
         ui.separator();
         let done = self.tally.count(|s| s == Status::Completed);
-        if menu_item(ui, &p, Icon::Checks, &format!("Clear {done} completed"), done > 0) {
+        if menu_item(ui, &p, Icon::Checks, &format!("Clear {done} completed from the list"), done > 0) {
             self.clear_completed();
             ui.close();
         }
@@ -1443,7 +1572,7 @@ impl DownweaveApp {
                 let items = [
                     (Icon::Inbox, "All", ListFilter::All),
                     (Icon::Download, "Downloading", ListFilter::Active),
-                    (Icon::Clock, "Waiting", ListFilter::Waiting),
+                    (Icon::Clock, "Not running", ListFilter::Waiting),
                     (Icon::CheckCircle, "Completed", ListFilter::Completed),
                     (Icon::Alert, "Failed", ListFilter::Failed),
                 ];
@@ -1514,7 +1643,7 @@ impl DownweaveApp {
                         Icon::Plus,
                         color,
                     );
-                    if r.on_hover_text("New queue").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    if r.tip("New queue").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         self.open_queue_dialog(None);
                     }
                 });
@@ -1544,7 +1673,7 @@ impl DownweaveApp {
                 let accent = p.accent;
                 self.toast(format!("Moved {n} download{} to {}", if n == 1 { "" } else { "s" }, q.name), accent);
             }
-            let response = response.on_hover_text(crate::queues::summary(q));
+            let response = response.tip(crate::queues::summary(q));
             if response.clicked() {
                 self.page = Page::Downloads;
                 self.filter = filter;
@@ -1588,21 +1717,43 @@ impl DownweaveApp {
             }
             if let Some(why) = &self.snap.save_error {
                 sep(ui, &p);
-                ui.label(RichText::new("Can't save progress").size(12.0).color(p.red)).on_hover_text(format!(
+                ui.label(RichText::new("Can't save progress").size(12.0).color(p.red)).tip(format!(
                     "Downweave could not write its download list: {why}. Free some disk space or check the data folder; it keeps trying."
                 ));
             }
+            if self.connection_lost() {
+                sep(ui, &p);
+                ui.label(RichText::new("Connection lost").size(12.0).color(p.yellow)).tip(
+                    "None of the running downloads gets an answer. Nothing is lost: they continue by themselves as soon as the connection is back.",
+                );
+            }
+            if let Some(until) = self.paused_until() {
+                sep(ui, &p);
+                let r = status_link(ui, &p, &format!("Paused {until}, resume now"), Some(p.accent));
+                if r.tip("The downloads continue by themselves then, as long as Downweave stays open.").clicked()
+                {
+                    self.end_pause();
+                }
+            }
+            if self.cap_hit {
+                sep(ui, &p);
+                let r = status_link(ui, &p, "Monthly limit reached", Some(p.yellow))
+                    .tip("Downloads wait until next month, or until you raise the limit. Click to change it.");
+                if r.clicked() {
+                    self.open_settings(crate::settings::Tab::Connection);
+                }
+            }
             if config.insecure_tls {
                 sep(ui, &p);
-                ui.label(RichText::new("TLS checks off").size(12.0).color(p.red)).on_hover_text(
-                    "Certificates are not verified for any download (Settings › Connection). Switch it off unless you need it.",
+                ui.label(RichText::new("Security checks off").size(12.0).color(p.red)).tip(
+                    "Sites don't have to prove who they are (Settings › Network, Accept invalid certificates). Switch it off unless you need it.",
                 );
             }
             if let Some(note) = &self.snap.load_notice {
                 sep(ui, &p);
-                ui.label(RichText::new("Data restored").size(12.0).color(p.yellow)).on_hover_text(note.as_str());
+                ui.label(RichText::new("Data restored").size(12.0).color(p.yellow)).tip(note.as_str());
             }
-            if wide {
+            if wide && self.assist_quiet() {
                 sep(ui, &p);
                 ui.label(RichText::new(format!("Today {}", format_bytes(today))).size(12.0).color(p.text_dim));
             }
@@ -1613,7 +1764,7 @@ impl DownweaveApp {
                     Some(limit) => {
                         let now = if limit == 0 { "unlimited".to_owned() } else { format_speed(limit as f64) };
                         let r = status_link(ui, &p, &format!("Scheduled limit {now} \u{00b7} Limit"), Some(p.yellow))
-                            .on_hover_text(
+                            .tip(
                                 "A time-of-day speed limit is in force; the limit picked here applies outside its hours. Click to change the hours.",
                             );
                         if r.clicked() {
@@ -1632,19 +1783,19 @@ impl DownweaveApp {
                     ApiState::Listening(port) if connected => (
                         p.green,
                         "Browser connected".to_owned(),
-                        format!("Accepting downloads from the browser extension on 127.0.0.1:{port}"),
+                        format!("Downloads you start in the browser come here (port {port})"),
                     ),
                     ApiState::Listening(_) => (
                         p.yellow,
                         "Connect browser".to_owned(),
-                        "No browser extension has connected yet. Click to set it up.".to_owned(),
+                        "Let your browser hand its downloads to Downweave. Click to set it up.".to_owned(),
                     ),
                     ApiState::Disabled => {
                         (p.text_dim, "Browser off".to_owned(), "Browser integration is disabled in Settings".to_owned())
                     }
                     ApiState::Failed(e) => (p.red, "Browser error".to_owned(), e.clone()),
                 };
-                if status_link(ui, &p, &text, Some(color)).on_hover_text(tip).clicked() {
+                if status_link(ui, &p, &text, Some(color)).tip(tip).clicked() {
                     self.open_settings(crate::settings::Tab::Browser);
                 }
                 let scheduled: Vec<_> = config.queues.iter().filter(|q| q.schedule.enabled).collect();
@@ -1660,19 +1811,103 @@ impl DownweaveApp {
                     };
                     let tip: Vec<String> =
                         scheduled.iter().map(|q| format!("{}: {}", q.name, crate::queues::summary(q))).collect();
-                    if status_link(ui, &p, &text, None).on_hover_text(tip.join("\n")).clicked() {
+                    if status_link(ui, &p, &text, None).tip(tip.join("\n")).clicked() {
                         self.open_settings(crate::settings::Tab::Scheduler);
                     }
                 }
-                if self.after_all != AfterAll::Nothing {
+                let set = self.after_all != AfterAll::Nothing;
+                if set || (wide && self.tally.count(Status::is_active) > 0) {
                     sep(ui, &p);
-                    let text = format!("When done: {}", self.after_all.label());
-                    if status_link(ui, &p, &text, Some(p.yellow)).on_hover_text("Click to cancel").clicked() {
-                        self.after_all = AfterAll::Nothing;
-                    }
+                    let text =
+                        if set { format!("When done: {}", self.after_all.label()) } else { "When done: nothing".to_owned() };
+                    let r = status_link(ui, &p, &text, set.then_some(p.yellow))
+                        .tip("What Downweave does once every download has finished");
+                    egui::Popup::menu(&r).show(|ui| {
+                        ui.set_min_width(180.0);
+                        for action in AfterAll::ALL {
+                            if menu_row(ui, &p, None, action.label(), true, self.after_all == action) {
+                                self.after_all = action;
+                                ui.close();
+                            }
+                        }
+                    });
                 }
             });
         });
+    }
+
+    /// Whether every download that should be running has lost its connection.
+    pub(crate) fn connection_lost(&self) -> bool {
+        let mut lost = 0;
+        for d in &self.snap.downloads {
+            let offline =
+                d.error.as_deref().is_some_and(|e| crate::table::problem(e) == crate::table::Problem::Offline);
+            if (d.status == Status::Downloading && d.connections > 0 && d.reconnecting >= d.connections)
+                || (d.retry_in.is_some() && offline)
+            {
+                lost += 1;
+            } else if d.status == Status::Downloading {
+                return false;
+            }
+        }
+        lost > 0
+    }
+
+    /// Any speed limit, from "Custom\u{2026}" in the status bar.
+    fn limit_window(&mut self, ctx: &egui::Context) {
+        let Some(mut limit) = self.limit_dialog.take() else { return };
+        let p = self.palette;
+        let (mut save, mut close) = (false, false);
+        let (id, width) = ("downweave-limit", crate::dialogs::ASK_W);
+        let m = crate::dialogs::dialog(ctx, &p, id, width, Icon::Gauge, "Speed limit", |ui| {
+            crate::dialogs::note(ui, "For all downloads together. Leave it empty for no limit.", p.text_dim);
+            ui.horizontal(|ui| widgets::speed_input(ui, "status-bar", &mut limit, 190.0));
+            crate::dialogs::footer(ui, |ui| {
+                save = widgets::button(ui, ButtonKind::Primary, Some(Icon::Check), "Set limit", true, &p).clicked()
+                    || crate::dialogs::enter(ui);
+                close = widgets::button(ui, ButtonKind::Ghost, None, "Cancel", true, &p).clicked();
+            });
+        });
+        if save {
+            self.engine.set_speed_limit(limit);
+        } else if !close && !m.should_close() {
+            self.limit_dialog = Some(limit);
+        }
+    }
+
+    /// Everything the messages in the corner said lately.
+    fn messages_window(&mut self, ctx: &egui::Context) {
+        if !self.messages_open {
+            return;
+        }
+        let p = self.palette;
+        let mut close = false;
+        let (id, width) = ("downweave-messages", crate::dialogs::FORM_W);
+        let m = crate::dialogs::dialog(ctx, &p, id, width, Icon::Inbox, "Recent messages", |ui| {
+            crate::dialogs::scroll_body(ui, |ui| {
+                if self.message_log.is_empty() {
+                    ui.label(RichText::new("No messages yet.").color(p.text_dim));
+                }
+                let now = downweave_core::util::now_unix();
+                for (at, text, color) in self.message_log.iter().rev() {
+                    ui.horizontal_top(|ui| {
+                        let (r, _) = ui.allocate_exact_size(vec2(10.0, 18.0), Sense::hover());
+                        ui.painter().circle_filled(r.center(), 4.0, *color);
+                        ui.vertical(|ui| {
+                            ui.add(egui::Label::new(RichText::new(text).color(p.text)).wrap());
+                            let when = downweave_core::util::format_relative(*at, now);
+                            ui.label(RichText::new(when).size(12.0).color(p.text_dim));
+                        });
+                    });
+                }
+            });
+            crate::dialogs::footer(ui, |ui| {
+                close = widgets::button(ui, ButtonKind::Primary, None, "Close", true, &p).clicked();
+            });
+        });
+        if close || m.should_close() {
+            self.messages_open = false;
+        }
     }
 
     fn limit_picker(&mut self, ui: &mut Ui) {
@@ -1689,7 +1924,10 @@ impl DownweaveApp {
                 .selected_text(RichText::new(label(current)).size(12.0))
                 .show_ui(ui, |ui| {
                     for v in PRESETS {
-                        ui.selectable_value(&mut chosen, v, label(v));
+                        ui.selectable_value(&mut chosen, v, crate::lang::own(label(v)));
+                    }
+                    if ui.selectable_label(false, crate::lang::own("Custom\u{2026}")).clicked() {
+                        self.limit_dialog = Some(current);
                     }
                 });
         });
@@ -1753,7 +1991,13 @@ impl DownweaveApp {
         }
         self.draw_undo_bar(ctx);
         let below = self.update_card(ctx);
-        self.toasts.retain(|t| t.born.elapsed() < Duration::from_millis(4500));
+        let red = self.palette.red;
+        let life = |t: &Toast| {
+            // Problems and long messages stay long enough to be read.
+            let base: f32 = if t.color == red { 10.0 } else { 4.5 };
+            base.max(t.text.chars().count() as f32 * 0.07)
+        };
+        self.toasts.retain(|t| t.born.elapsed().as_secs_f32() < life(t));
         if self.toasts.is_empty() {
             return;
         }
@@ -1768,7 +2012,7 @@ impl DownweaveApp {
                     let (arrive, leave) = if theme::reduced_motion() {
                         (1.0, 0.0)
                     } else {
-                        ((age / 0.18).min(1.0), ((age - 4.2) / 0.3).clamp(0.0, 1.0))
+                        ((age / 0.18).min(1.0), ((age - life(t) + 0.3) / 0.3).clamp(0.0, 1.0))
                     };
                     if arrive < 1.0 || leave > 0.0 {
                         ui.ctx().request_repaint();
@@ -1977,9 +2221,9 @@ fn menu_row(ui: &mut Ui, p: &Palette, icon: Option<Icon>, text: &str, enabled: b
             color,
         );
     }
-    painter.text(rect.left_center() + vec2(34.0, 0.0), Align2::LEFT_CENTER, label, FontId::proportional(13.0), fg);
+    painter.say(rect.left_center() + vec2(34.0, 0.0), Align2::LEFT_CENTER, label, FontId::proportional(13.0), fg);
     if let Some(s) = shortcut {
-        painter.text(
+        painter.say(
             rect.right_center() - vec2(10.0, 0.0),
             Align2::RIGHT_CENTER,
             s,
@@ -1995,7 +2239,7 @@ fn menu_row(ui: &mut Ui, p: &Palette, icon: Option<Icon>, text: &str, enabled: b
             egui::StrokeKind::Inside,
         );
     }
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItem, enabled, checked, label));
+    response.widget_info(|| crate::lang::selected(egui::Role::MenuItem, enabled, checked, label));
     let response = if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response };
     response.clicked()
 }
@@ -2067,7 +2311,7 @@ fn nav_item(
             egui::Rect::from_min_max(rect.left_top() + vec2(38.0, 0.0), rect.right_bottom() - vec2(40.0, 0.0));
         let font = FontId::new(theme::size::MD - 0.5, family);
         let text = widgets::fit_text(painter, label, &font, text_rect.width());
-        painter.text(text_rect.left_center(), Align2::LEFT_CENTER, text, font, fg);
+        painter.say(text_rect.left_center(), Align2::LEFT_CENTER, text, font, fg);
         if count > 0 {
             widgets::paint_count(painter, rect.right_center() - vec2(12.0, 0.0), count, p.text_dim);
         }
@@ -2077,13 +2321,13 @@ fn nav_item(
     if response.has_focus() {
         widgets::focus_ring(ui, rect, theme::radius::MD, p);
     }
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, label));
+    response.widget_info(|| crate::lang::selected(egui::Role::Tab, true, selected, label));
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
     // Collapsed, the name (and the count, where there is one) shows on hover.
     match (collapsed, count) {
         (false, _) => response,
-        (true, 0) => response.on_hover_text(label),
-        (true, n) => response.on_hover_text(format!("{label} ({n})")),
+        (true, 0) => response.tip(label),
+        (true, n) => response.tip(format!("{label} ({n})")),
     }
 }
 
@@ -2245,7 +2489,7 @@ impl DownweaveApp {
             let n = payload.0.len();
             let text =
                 if n == 1 { "Move 1 download to a queue".to_owned() } else { format!("Move {n} downloads to a queue") };
-            let galley = painter.layout_no_wrap(text, FontId::proportional(12.0), p.text);
+            let galley = painter.lay(text, FontId::proportional(12.0), p.text);
             let rect = egui::Rect::from_min_size(pos + vec2(14.0, 10.0), galley.size() + vec2(20.0, 10.0));
             painter.rect(
                 rect,
@@ -2267,14 +2511,14 @@ impl DownweaveApp {
                 Stroke::new(1.5, p.accent),
                 egui::StrokeKind::Inside,
             );
-            painter.text(
+            painter.say(
                 card.center() - vec2(0.0, 10.0),
                 Align2::CENTER_CENTER,
                 "Drop to add the links",
                 FontId::new(16.0, theme::semi()),
                 p.text,
             );
-            painter.text(
+            painter.say(
                 card.center() + vec2(0.0, 14.0),
                 Align2::CENTER_CENTER,
                 "Text files with one link per line",
@@ -2291,13 +2535,15 @@ impl DownweaveApp {
         let Some(tray) = &mut self.tray else { return };
         let actions = tray.poll();
         if self.tray_updated.elapsed() >= Duration::from_secs(1) || !actions.is_empty() {
+            // After a click, look again soon: what it changed is applied below.
             self.tray_updated = Instant::now();
             let active = self.tally.count(Status::is_active);
             let tip = match active {
                 0 => "Downweave \u{2014} idle".to_owned(),
                 n => format!("Downweave \u{2014} {n} downloading, {}", format_speed(self.snap.speed)),
             };
-            tray.set_tooltip(tip);
+            tray.set_tooltip(crate::lang::own(tip));
+            tray.sync(self.snap.speed_limit, self.after_all, !actions.is_empty());
         }
         for action in actions {
             match action {
@@ -2310,7 +2556,14 @@ impl DownweaveApp {
                     }
                 }
                 crate::tray::TrayAction::PauseAll => self.engine.pause_all(),
+                crate::tray::TrayAction::PauseFor(minutes) => self.pause_for(minutes),
                 crate::tray::TrayAction::ResumeAll => self.engine.resume_all(),
+                crate::tray::TrayAction::Limit(limit) => self.engine.set_speed_limit(limit),
+                crate::tray::TrayAction::After(action) => self.after_all = action,
+                crate::tray::TrayAction::OpenFolder => {
+                    let dir = self.cfg.download_dir.clone();
+                    self.open_path(&dir);
+                }
                 crate::tray::TrayAction::Quit => self.quit(ctx),
             }
         }
@@ -2339,7 +2592,7 @@ impl DownweaveApp {
     }
 
     /// Restores and focuses the main window, from the tray or the taskbar.
-    fn show_window(&mut self, ctx: &egui::Context) {
+    pub(crate) fn show_window(&mut self, ctx: &egui::Context) {
         self.hidden = false;
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
@@ -2441,6 +2694,9 @@ impl eframe::App for DownweaveApp {
             ui.painter().vline(canvas.left() + 0.5, canvas.y_range(), rule);
         });
 
+        if self.page != Page::Settings {
+            self.leave_settings(&ctx);
+        }
         self.add_dialog(&ctx);
         self.confirm_dialog(&ctx);
         self.restart_dialog(&ctx);
@@ -2452,9 +2708,18 @@ impl eframe::App for DownweaveApp {
         self.category_dialog(&ctx);
         self.grab_dialog(&ctx);
         self.media_dialog(&ctx);
+        self.zip_dialog(&ctx);
+        self.carry_dialogs(&ctx);
+        self.repair_dialog(&ctx);
+        self.phone_dialog(&ctx);
+        self.pair_dialog(&ctx);
+        self.sends_window(&ctx);
         self.delete_queue_dialog(&ctx);
         self.close_prompt(&ctx);
         self.capture_window(&ctx);
+        self.limit_window(&ctx);
+        self.messages_window(&ctx);
+        self.help_window(&ctx);
         self.shortcuts_dialog(&ctx);
         self.palette_dialog(&ctx);
         self.progress_windows(&ctx);
@@ -2479,9 +2744,11 @@ impl eframe::App for DownweaveApp {
             self.snap = std::rc::Rc::new(self.engine.snapshot());
             self.tally = Tally::new(&self.snap.downloads);
             self.snap_gen += 1;
+            self.cap_hit = self.engine.month_usage().2;
             self.snap_taken = Instant::now();
         }
         self.cfg = self.engine.config();
+        self.note_browser();
         let minimized =
             ctx.input(|i| i.raw.viewports.get(&egui::ViewportId::ROOT).and_then(|v| v.minimized).unwrap_or(false));
         if std::mem::take(&mut self.start_minimized) {
@@ -2559,6 +2826,7 @@ impl eframe::App for DownweaveApp {
                 let _ = self.engine.add(new);
             }
         }
+        self.engine.save_now();
         self.runtime.block_on(self.engine.shutdown());
     }
 }

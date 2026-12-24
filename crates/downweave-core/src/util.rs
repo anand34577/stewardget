@@ -3,9 +3,9 @@
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const UNITS: [&str; 6] = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
+const UNITS: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];
 
-/// Formats a byte count, e.g. `1.46 GiB`.
+/// Formats a byte count, e.g. `1.46 GB`. Counts in 1024s, like Windows.
 pub fn format_bytes(bytes: u64) -> String {
     if bytes < 1024 {
         return format!("{bytes} B");
@@ -26,7 +26,7 @@ pub fn format_bytes(bytes: u64) -> String {
     format!("{value:.precision$} {}", UNITS[unit])
 }
 
-/// Formats a transfer rate, e.g. `12.4 MiB/s`.
+/// Formats a transfer rate, e.g. `12.4 MB/s`.
 pub fn format_speed(bytes_per_sec: f64) -> String {
     format!("{}/s", format_bytes(bytes_per_sec.max(0.0) as u64))
 }
@@ -277,6 +277,15 @@ fn shell_open(target: &std::ffi::OsStr) -> std::io::Result<()> {
     if code > 32 { Ok(()) } else { Err(std::io::Error::other(format!("Windows could not open it (code {code})"))) }
 }
 
+/// Deletes a file, by way of the recycle bin when `recycle`. Says whether it
+/// can be restored from there.
+pub fn delete_file(path: &Path, recycle: bool) -> std::io::Result<bool> {
+    if recycle && move_to_trash(path) {
+        return Ok(true);
+    }
+    std::fs::remove_file(path).map(|()| false)
+}
+
 /// Moves a file to the recycle bin (trash). `false`: it is still there.
 pub(crate) fn move_to_trash(path: &std::path::Path) -> bool {
     #[cfg(windows)]
@@ -340,13 +349,22 @@ pub(crate) fn move_to_trash(path: &std::path::Path) -> bool {
     }
 }
 
+/// File types that run something when they are opened.
+const PROGRAMS: [&str; 30] = [
+    "exe", "scr", "com", "pif", "bat", "cmd", "msi", "ps1", "vbs", "vbe", "js", "jse", "wsf", "hta", "jar", "lnk",
+    "apk", "msix", "appx", "reg", "sh", "run", "appimage", "deb", "rpm", "dmg", "pkg", "command", "url", "desktop",
+];
+
+/// Whether opening a file by this name would run it.
+pub fn is_program(name: &str) -> bool {
+    // Windows ignores dots and spaces at the end of a name.
+    let name = name.trim_end_matches(['.', ' ']).to_lowercase();
+    name.rsplit_once('.').is_some_and(|(_, ext)| PROGRAMS.contains(&ext))
+}
+
 /// Whether a file name hides a program behind a harmless-looking extension,
 /// like `invoice.pdf.exe` or `photo.jpg.scr`. Real documents don't have two.
 pub fn disguised_program(name: &str) -> bool {
-    const PROGRAMS: [&str; 17] = [
-        "exe", "scr", "com", "pif", "bat", "cmd", "msi", "ps1", "vbs", "vbe", "js", "jse", "wsf", "hta", "jar", "lnk",
-        "apk",
-    ];
     const HARMLESS: [&str; 22] = [
         "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "jpg", "jpeg", "png", "gif", "bmp", "mp3",
         "mp4", "avi", "mkv", "zip", "rar", "csv", "odt",
@@ -748,6 +766,31 @@ fn substitute(text: &str, values: &[(&str, &str)]) -> String {
     out
 }
 
+/// Whether something answers at a proxy's address. Only the proxy itself is
+/// contacted; the message says in plain words what is wrong.
+pub fn check_proxy(proxy: &str) -> std::result::Result<(), String> {
+    use std::net::{TcpStream, ToSocketAddrs};
+    let url = url::Url::parse(proxy.trim())
+        .map_err(|_| "Start it with http://, https:// or socks5://, then the address and port.".to_owned())?;
+    let default = match url.scheme() {
+        "http" => 80,
+        "https" => 443,
+        "socks4" | "socks4a" | "socks5" | "socks5h" => 1080,
+        _ => return Err("Start it with http://, https:// or socks5://.".into()),
+    };
+    let host = url.host_str().filter(|h| !h.is_empty()).ok_or("The address is missing.")?;
+    let port = url.port().unwrap_or(default);
+    let addresses = (host.trim_matches(['[', ']']), port)
+        .to_socket_addrs()
+        .map_err(|_| format!("There is no computer called {host}."))?;
+    for address in addresses.take(3) {
+        if TcpStream::connect_timeout(&address, std::time::Duration::from_secs(4)).is_ok() {
+            return Ok(());
+        }
+    }
+    Err(format!("Nothing answers at {host}, port {port}."))
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -823,8 +866,8 @@ mod tests {
     fn bytes() {
         assert_eq!(format_bytes(0), "0 B");
         assert_eq!(format_bytes(1023), "1023 B");
-        assert_eq!(format_bytes(1536), "1.50 KiB");
-        assert_eq!(format_bytes(150 * 1024 * 1024), "150 MiB");
+        assert_eq!(format_bytes(1536), "1.50 KB");
+        assert_eq!(format_bytes(150 * 1024 * 1024), "150 MB");
     }
 
     #[test]
@@ -926,5 +969,14 @@ mod import_tests {
             super::run_after_download("cmd.exe /C exit 7", std::path::Path::new("C:\\test.txt"), "https://example.org")
                 .unwrap_err();
         assert!(err.to_string().contains("failed"));
+    }
+
+    #[test]
+    fn proxies_are_checked() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        assert_eq!(crate::util::check_proxy(&format!("socks5://user:secret@127.0.0.1:{port}")), Ok(()));
+        assert!(crate::util::check_proxy("127.0.0.1:1080").is_err());
+        assert!(crate::util::check_proxy("ftp://127.0.0.1").is_err());
     }
 }

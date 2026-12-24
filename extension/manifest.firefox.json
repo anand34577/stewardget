@@ -10,7 +10,7 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "permissions": ["downloads", "contextMenus", "cookies", "storage", "alarms", "scripting", "webRequest"],
+  "permissions": ["downloads", "contextMenus", "cookies", "storage", "alarms", "scripting", "webRequest", "notifications"],
   "host_permissions": ["<all_urls>"],
   "background": {
     "scripts": ["background.js"]

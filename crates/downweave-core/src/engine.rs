@@ -144,7 +144,7 @@ impl EngineOptions {
 /// Handle to the download engine. Clone freely; all clones share state.
 #[derive(Clone)]
 pub struct Engine {
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
 }
 
 pub(crate) struct Inner {
@@ -162,6 +162,9 @@ pub(crate) struct Inner {
     cap_hit: AtomicBool,
     global_limiter: Arc<RateLimiter>,
     connection_budget: Arc<crate::net::ConnectionBudget>,
+    /// Bytes fetched outside a download (files taken out of a ZIP, repairs),
+    /// until the sampler adds them to the statistics.
+    extra_bytes: Arc<std::sync::atomic::AtomicU64>,
     /// Bandwidth shared by each queue's downloads ([`crate::Queue::speed_limit`]).
     queue_limiters: Mutex<HashMap<QueueId, Arc<RateLimiter>>>,
     /// The time-of-day speed limit is in force ([`crate::SpeedSchedule`]).
@@ -178,6 +181,11 @@ pub(crate) struct Inner {
     shutdown: CancellationToken,
     shutting_down: AtomicBool,
     api: Mutex<ApiRuntime>,
+    pub(crate) peers: Mutex<crate::pair::PeerRuntime>,
+    /// Plays files that still arrive; started the first time it is asked for.
+    pub(crate) play: Mutex<Option<crate::serve::PlayServer>>,
+    /// Requests of players that are being answered, the newest last.
+    pub(crate) play_readers: Mutex<Vec<(DownloadId, u64)>>,
     /// No settings file existed when the engine started.
     first_run: bool,
     /// Last request from the browser extension: when, browser, version.
@@ -208,8 +216,8 @@ struct ApiRuntime {
     applied: Option<(bool, u16, Option<String>)>,
 }
 
-struct State {
-    items: Vec<Item>,
+pub(crate) struct State {
+    pub(crate) items: Vec<Item>,
     next_id: u64,
     dirty: bool,
     /// Only the statistics changed (bytes counted); saved less often.
@@ -226,9 +234,9 @@ struct State {
     schedule_minute: Option<(i64, u16)>,
 }
 
-struct Item {
-    rec: Record,
-    run: Option<Running>,
+pub(crate) struct Item {
+    pub(crate) rec: Record,
+    pub(crate) run: Option<Running>,
     speed: f64,
     history: VecDeque<f32>,
     last_transferred: u64,
@@ -252,9 +260,9 @@ struct Item {
     media_renewals: u32,
 }
 
-struct Running {
+pub(crate) struct Running {
     cancel: CancellationToken,
-    shared: Arc<Shared>,
+    pub(crate) shared: Arc<Shared>,
     on_stop: AfterStop,
 }
 
@@ -317,8 +325,10 @@ impl Item {
             }
             None => (rec.downloaded, rec.total, self.segments.clone()),
         };
+        // With every connection lost, the fading speed says nothing about the end.
+        let lost = self.connections > 0 && self.reconnecting >= self.connections;
         let eta = match total {
-            Some(t) if self.speed > 1.0 && rec.status == Status::Downloading => {
+            Some(t) if self.speed > 1.0 && !lost && rec.status == Status::Downloading => {
                 Some((t.saturating_sub(downloaded) as f64 / self.speed).ceil() as u64)
             }
             _ => None,
@@ -450,6 +460,7 @@ impl Engine {
             cap_hit: AtomicBool::new(
                 config.monthly_cap > 0 && stats.month_total(util::now_unix()) >= config.monthly_cap,
             ),
+            extra_bytes: Arc::default(),
             global_limiter: Arc::new(RateLimiter::new(config.speed_limit)),
             connection_budget: Arc::new(crate::net::ConnectionBudget::new()),
             queue_limiters: Mutex::new(HashMap::new()),
@@ -475,6 +486,9 @@ impl Engine {
             events: broadcast::channel(512).0,
             shutdown: CancellationToken::new(),
             shutting_down: AtomicBool::new(false),
+            peers: Mutex::default(),
+            play: Mutex::new(None),
+            play_readers: Mutex::default(),
             api: Mutex::new(ApiRuntime { state: ApiState::Disabled, stop: None, applied: None }),
             first_run,
             extension: Mutex::new(None),
@@ -486,6 +500,7 @@ impl Engine {
         inner.runtime.spawn(sampler(Arc::downgrade(&inner)));
         // Only the persistent (single-instance) engine serves the browser API.
         if inner.store.dir().is_some() {
+            inner.apply_peer_config(&inner.config());
             inner.apply_api_config();
         }
         inner.schedule();
@@ -730,6 +745,35 @@ impl Engine {
         })
     }
 
+    /// The checked link `info` as a source of single byte ranges, if its server has them.
+    pub(crate) fn ranged(
+        &self,
+        info: &LinkInfo,
+        url: &str,
+        options: &DownloadOptions,
+    ) -> Option<crate::ranged::Ranged> {
+        let total = info.size.filter(|_| info.resumable)?;
+        let (asked, landed) = (parse_url(url).ok()?, Url::parse(&info.final_url).ok()?);
+        let config = self.config();
+        let client = match &options.proxy {
+            Some(_) => build_client(&Config { proxy: options.proxy.clone(), ..config.clone() }).ok()?,
+            None => self.inner.client.read_ok().clone(),
+        };
+        let headers = task::request_headers(options);
+        Some(crate::ranged::Ranged {
+            client,
+            headers: if task::same_origin(&asked, &landed) { headers } else { task::without_credentials(headers) },
+            url: landed,
+            total,
+            etag: None,
+            limiter: Arc::clone(&self.inner.global_limiter),
+            moved: Arc::clone(&self.inner.extra_bytes),
+            parallel: options.connections.unwrap_or(config.connections).clamp(1, 8),
+            timeout: Duration::from_secs(config.read_timeout_secs),
+            report: None,
+        })
+    }
+
     /// Continues a download whose server reports a different file version
     /// (validators changed) using the data already on disk. Only the size
     /// still has to match.
@@ -761,6 +805,7 @@ impl Engine {
                 || options.referrer != item.rec.options.referrer
                 || options.user_agent != item.rec.options.user_agent
                 || options.mirrors != item.rec.options.mirrors
+                || options.helper != item.rec.options.helper
                 // The task verifies with the checksum it started with.
                 || options.checksum != item.rec.options.checksum
                 || options.allow_empty != item.rec.options.allow_empty;
@@ -780,6 +825,47 @@ impl Engine {
         })?;
         self.inner.schedule();
         Ok(())
+    }
+
+    pub(crate) fn is_running(&self, id: DownloadId) -> bool {
+        self.inner.lock().items.iter().any(|i| i.rec.id == id && i.run.is_some())
+    }
+
+    /// Keeps a stopped download from starting, moving or going away while its
+    /// files are being read; undone by [`Engine::release_files`].
+    pub(crate) fn hold_files(&self, id: DownloadId) -> Result<Record, Error> {
+        let mut st = self.inner.lock();
+        let item = st.items.iter_mut().find(|i| i.rec.id == id).ok_or(Error::NotFound)?;
+        if item.moving || item.run.is_some() {
+            return Err(Error::Io(MOVING.into()));
+        }
+        item.moving = true;
+        Ok(item.rec.clone())
+    }
+
+    pub(crate) fn release_files(&self, id: DownloadId) {
+        let _ = self.inner.with_item(id, |item, _| item.moving = false);
+        self.inner.schedule();
+    }
+
+    /// Gives a new, paused download the partial data already at `path`.
+    pub(crate) fn adopt_partial(
+        &self,
+        id: DownloadId,
+        path: PathBuf,
+        total: u64,
+        segments: &[(u64, u64, u64)],
+    ) -> Result<(), Error> {
+        let views: Vec<SegmentView> =
+            segments.iter().map(|&(start, end, done)| SegmentView { start, end, done, active: false }).collect();
+        self.inner.with_item(id, |item, _| {
+            item.rec.path = path;
+            item.rec.path_locked = true;
+            item.rec.total = Some(total);
+            item.rec.resumable = true;
+            item.rec.downloaded = views.iter().map(|v| v.done).sum();
+            item.segments = views;
+        })
     }
 
     /// Renames and/or moves a download that isn't running. Completed files
@@ -875,6 +961,13 @@ impl Engine {
         validate_options(&request.options)?;
         parse_url(&request.url)?;
         Ok(())
+    }
+
+    /// Writes changes to the download list now instead of within two seconds.
+    /// Call it once after adding or removing, before telling the user it is
+    /// done: a crash or power cut must not lose what was confirmed.
+    pub fn save_now(&self) {
+        self.inner.persist_parts(false, false);
     }
 
     /// Queues a new download. The URL may omit `https://`.
@@ -1136,6 +1229,22 @@ impl Engine {
         target_dir(&config, &DownloadOptions::default(), config.categorize(file_name))
     }
 
+    /// The folder the last finished file from the site of `url` was saved in,
+    /// when that isn't where such a file goes anyway.
+    pub fn last_folder_for(&self, url: &str) -> Option<PathBuf> {
+        let host = crate::history::host_of(url);
+        if host.is_empty() {
+            return None;
+        }
+        let (folder, name) = {
+            let st = self.inner.lock();
+            let mut entries = st.log.entries.iter().rev();
+            let last = entries.find(|e| e.status == Status::Completed && e.host == host)?;
+            (last.path.parent()?.to_owned(), last.file_name.clone())
+        };
+        (folder != self.folder_for(&name) && folder != self.config().download_dir).then_some(folder)
+    }
+
     /// Changes how many connections a download uses. A running download
     /// adjusts on the spot: new connections start at once, and surplus ones
     /// write what they hold, hand the rest of their range back and stop, so
@@ -1320,6 +1429,7 @@ impl Engine {
         self.inner.apply_speed_limits();
         if self.inner.store.dir().is_some() {
             self.inner.apply_api_config();
+            self.inner.apply_peer_config(&self.config());
         }
         self.inner.schedule();
         Ok(())
@@ -1402,6 +1512,13 @@ impl Engine {
         config.api_token = mine.api_token;
         config.mcp_token = mine.mcp_token;
         config.control_token = mine.control_token;
+        (config.device_id, config.peers) = (mine.device_id, mine.peers);
+        // A backup leaves the user name and password out of the proxy address.
+        if let (Some(theirs), Some(ours)) = (&config.proxy, &mine.proxy)
+            && crate::secrets::redact(&serde_json::json!({ "proxy": ours })).is_ok_and(|v| v["proxy"] == *theirs)
+        {
+            config.proxy = mine.proxy.clone();
+        }
         config.remote_notify.keep_secrets_of(&mine.remote_notify);
         self.update_config(config)
     }
@@ -1815,7 +1932,80 @@ impl Inner {
         Arc::clone(limiters.entry(queue).or_insert_with(|| Arc::new(RateLimiter::new(0))))
     }
 
-    fn lock(&self) -> MutexGuard<'_, State> {
+    pub(crate) fn http_client(&self) -> Client {
+        self.client.read_ok().clone()
+    }
+
+    pub(crate) fn cap_reached(&self) -> bool {
+        self.cap_hit.load(Ordering::Relaxed)
+    }
+
+    /// Counts bytes fetched outside a download, keeping to the speed limit.
+    pub(crate) async fn account(&self, bytes: usize) {
+        self.global_limiter.acquire(bytes).await;
+        self.extra_bytes.fetch_add(bytes as u64, Ordering::Relaxed);
+    }
+
+    /// Leaves a note on a download.
+    pub(crate) fn note(&self, id: DownloadId, message: &str) {
+        let _ = self.with_item(id, |item, _| {
+            if item.rec.notices.len() >= 10 {
+                item.rec.notices.remove(0);
+            }
+            item.rec.notices.push(message.to_owned());
+        });
+    }
+
+    /// Lists a file that arrived by another way than a download.
+    pub(crate) fn add_finished(&self, path: PathBuf, url: String, size: u64) {
+        let config = self.config();
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let now = util::now_unix();
+        let mut st = self.lock();
+        let id = st.next_id;
+        st.next_id += 1;
+        let rec = Record {
+            id,
+            url,
+            path,
+            path_locked: true,
+            category: config.categorize(&name),
+            file_name: name,
+            queue: MAIN_QUEUE,
+            status: Status::Completed,
+            total: Some(size),
+            downloaded: size,
+            resumable: true,
+            error: None,
+            notices: Vec::new(),
+            added_at: now,
+            finished_at: Some(now),
+            options: DownloadOptions::default(),
+            checksum_verified: false,
+            awaiting_link: false,
+            relaxed_resume: false,
+            active_secs: 0.0,
+        };
+        st.log.record(history_entry(&rec, config.connections));
+        st.log_dirty = true;
+        st.log_gen += 1;
+        st.items.push(Item::new(rec));
+        st.dirty = true;
+        drop(st);
+        self.emit(Event::Added(id));
+        self.emit(Event::StatusChanged(id, Status::Completed));
+    }
+
+    pub(crate) fn runtime(&self) -> &Handle {
+        &self.runtime
+    }
+
+    /// Cancelled when the engine shuts down.
+    pub(crate) fn stop_token(&self) -> CancellationToken {
+        self.shutdown.child_token()
+    }
+
+    pub(crate) fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock_ok()
     }
 
@@ -2008,6 +2198,7 @@ impl Inner {
             let mut failed = false;
             let mut remove = None;
             let mut after_command = None;
+            let mut send_copy = false;
             match (outcome, run.on_stop) {
                 // It finished just as it was removed: the file is under its final
                 // name now, and that is the one to delete (or keep).
@@ -2032,6 +2223,7 @@ impl Inner {
                     item.segments.clear();
                     self.set_status(item, Status::Completed);
                     completed = true;
+                    send_copy = item.rec.options.helper_copy && item.rec.options.helper.is_some();
                     mux_group = item.rec.options.mux.as_ref().map(|m| m.group.clone());
                     // One half of a video: the rules and command run on the joined file instead.
                     if mux_group.is_none()
@@ -2074,6 +2266,7 @@ impl Inner {
                 {
                     // Network trouble: try again later, with growing pauses.
                     let delay = config.auto_retry_delay_secs.saturating_mul(1 << item.auto_retries.min(6));
+                    let delay = delay.max(e.retry_after().unwrap_or(0));
                     item.auto_retries += 1;
                     item.retry_at = Some(Instant::now() + Duration::from_secs(delay));
                     item.rec.error = Some(e.to_string());
@@ -2124,6 +2317,9 @@ impl Inner {
                 drop(st);
                 cleanup_files(&rec, delete_file, config.use_recycle_bin);
                 self.emit(Event::Removed(id));
+            }
+            if send_copy {
+                self.runtime.spawn(Engine::from_inner(Arc::clone(self)).send_copy(id));
             }
             if let Some((command, rules, path, url, category, size)) = after_command {
                 // Best effort, in the background: a slow scanner mustn't hold up the queue.
@@ -2359,7 +2555,7 @@ impl Inner {
     fn sample(&self, dt: f64) {
         let now = util::now_unix();
         let mut st = self.lock();
-        let mut delta_total = 0;
+        let mut delta_total = self.extra_bytes.swap(0, Ordering::Relaxed);
         let mut speed_total = 0.0;
         let mut transferring = false;
         for item in &mut st.items {
@@ -2598,14 +2794,13 @@ impl Hooks for EngineHooks {
     }
 
     fn on_notice(&self, message: &str) {
-        let mut state = self.inner.lock();
-        if let Some(item) = state.items.iter_mut().find(|item| item.rec.id == self.id) {
-            if item.rec.notices.len() >= 10 {
-                item.rec.notices.remove(0);
-            }
-            item.rec.notices.push(message.to_owned());
-            state.dirty = true;
-        }
+        self.inner.note(self.id, message);
+    }
+
+    fn find_helper(&self) -> Option<crate::task::HelperSearch> {
+        let id = self.inner.lock().items.iter().find(|i| i.rec.id == self.id)?.rec.options.helper.clone()?;
+        let engine = Engine::from_inner(Arc::clone(&self.inner));
+        Some(Box::pin(async move { crate::pair::PeerLink::find(&engine, &id).await }))
     }
 
     fn on_status(&self, status: Status) {
@@ -2628,6 +2823,7 @@ async fn sampler(inner: std::sync::Weak<Inner>) {
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut last = Instant::now();
     let mut n = 0u64;
+    let mut awake = None;
     loop {
         tick.tick().await;
         let Some(inner) = inner.upgrade() else { return };
@@ -2639,6 +2835,14 @@ async fn sampler(inner: std::sync::Weak<Inner>) {
         last = now;
         inner.enforce_cap();
         inner.run_scheduler();
+        let busy = inner.store.dir().is_some()
+            && inner.config.read_ok().keep_awake
+            && inner.lock().items.iter().any(|i| i.run.is_some() || i.retry_at.is_some());
+        if !busy {
+            awake = None;
+        } else if awake.is_none() {
+            awake = Some(crate::awake::Awake::hold());
+        }
         // Picks up downloads whose automatic-retry pause is over.
         inner.schedule();
         n += 1;
@@ -2647,6 +2851,12 @@ async fn sampler(inner: std::sync::Weak<Inner>) {
             && matches!(inner.api.lock_ok().state, ApiState::Failed(_))
         {
             inner.apply_api_config();
+        }
+        if n.is_multiple_of(API_RETRY_EVERY)
+            && inner.store.dir().is_some()
+            && matches!(inner.peers.lock_ok().state, crate::PeerState::Failed(_))
+        {
+            inner.apply_peer_config(&inner.config());
         }
         if n.is_multiple_of(PERSIST_EVERY) {
             // Disk writes must not hold up a runtime thread.

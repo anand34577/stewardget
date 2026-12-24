@@ -35,6 +35,8 @@
 
 mod actions;
 mod api;
+mod awake;
+mod carry;
 mod category;
 mod checksum;
 mod config;
@@ -56,10 +58,17 @@ mod media;
 mod model;
 mod net;
 pub mod notifiers;
+mod pair;
+mod peek;
 mod probe;
+mod progress;
+mod qr;
+mod ranged;
 pub mod remote;
+mod repair;
 mod secrets;
 mod segment;
+mod serve;
 mod stats;
 mod store;
 mod task;
@@ -70,11 +79,12 @@ pub mod util;
 pub use actions::{
     Action as PostAction, Outcome as ActionOutcome, Report as ActionReport, Rule as PostRule, run_rules,
 };
+pub use carry::{CARRY_EXTENSION, Carried, peek_carried};
 pub use category::{Category, CustomCategory};
 pub use checksum::{Checksum, HashAlgo, hash_file};
 pub use config::{
-    Accent, CloseAction, Config, DEFAULT_API_PORT, ExistingFile, MAIN_QUEUE, Queue, QueueId, Schedule, SpeedSchedule,
-    Theme,
+    Accent, CloseAction, Config, DEFAULT_API_PORT, ExistingFile, Language, MAIN_QUEUE, Queue, QueueId, Schedule,
+    SpeedSchedule, Theme,
 };
 pub use crawl::{GrabOptions, GrabResult};
 pub use engine::{Engine, EngineOptions};
@@ -92,8 +102,16 @@ pub use model::{
     LinkInfo, NewDownload, SegmentView, Status,
 };
 pub use net::{Adapter, LaneView, LinkView, NetworkLink, adapters};
+pub use pair::{DEFAULT_PEER_PORT, Peer, PeerState, computer_name};
+pub use peek::{ZipEntry, ZipListing, ZipLock};
+pub use progress::Progress;
+pub use qr::QrCode;
+pub use repair::{Checkup, RepairGuide, RepairMethod, RepairReport};
+pub use serve::{PhoneShare, PlayLinks, SharedFile, home_addresses, is_media_file, plays_in_browser};
 pub use stats::{DayTotal, Stats};
-pub use tools::{DupGroup, Leftover, delete_leftovers, export_backup, find_duplicates, read_backup_settings};
+pub use tools::{
+    DupGroup, Leftover, delete_leftovers, export_backup, find_duplicates, read_backup_settings, shareable_settings,
+};
 
 /// Number of speed samples kept per download and globally (one every 500 ms).
 pub const HISTORY_LEN: usize = 120;

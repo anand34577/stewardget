@@ -19,6 +19,9 @@ Areas that matter most:
 
 - The local browser-integration API on `127.0.0.1`. It must refuse requests from web pages
   (including through DNS rebinding), and it must enforce the access token when one is configured.
+- Sharing with other devices: Send to phone and connected computers. Nobody without the link, the
+  code or a stored key may read a file, and a connected computer must not get beyond downloaded files
+  and the download folder.
 - The installers and install scripts: they must verify what they download and must not change
   anything they don't undo on uninstall.
 - Handling of untrusted input from servers: file names, headers, and redirects.

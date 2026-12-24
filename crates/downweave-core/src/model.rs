@@ -97,6 +97,11 @@ pub struct DownloadOptions {
     /// What to do if the file name is taken in the folder; the setting's
     /// choice when `None`.
     pub existing: Option<crate::ExistingFile>,
+    /// A paired computer ([`crate::Peer::id`]) that fetches part of the file
+    /// through its own internet connection.
+    pub helper: Option<String>,
+    /// Send the finished file to that computer.
+    pub helper_copy: bool,
 }
 
 /// A request to add a download.
@@ -235,6 +240,10 @@ pub struct LinkInfo {
 impl DownloadView {
     /// Completion in `0.0..=1.0`, if the size is known.
     pub fn fraction(&self) -> Option<f32> {
+        // A sign-in page that came instead of the file is not "100%" of anything.
+        if self.status == Status::Failed && self.error.as_deref().is_some_and(|e| e.contains("web page instead")) {
+            return None;
+        }
         match self.total {
             Some(0) => Some(1.0),
             Some(t) => Some((self.downloaded as f64 / t as f64).clamp(0.0, 1.0) as f32),

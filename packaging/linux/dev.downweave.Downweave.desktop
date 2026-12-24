@@ -7,6 +7,7 @@ Exec=downweave-gui %U
 Icon=dev.downweave.Downweave
 Terminal=false
 Categories=Network;FileTransfer;
+MimeType=x-scheme-handler/downweave;
 Keywords=download;downloader;manager;accelerator;resume;
 StartupNotify=true
 StartupWMClass=dev.downweave.Downweave

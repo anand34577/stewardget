@@ -5,10 +5,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use downweave_core::update::{self, Release};
-use egui::{Align, Align2, CornerRadius, Frame, Layout, Margin, RichText, Stroke, Ui, vec2};
+use egui::{Align, Align2, CornerRadius, Frame, Layout, Margin, Stroke, Ui, vec2};
 
 use crate::app::DownweaveApp;
 use crate::icons::Icon;
+use crate::lang::{RichText, Tip};
 use crate::settings::row;
 use crate::theme;
 use crate::widgets::{self, ButtonKind};
@@ -84,7 +85,10 @@ impl DownweaveApp {
                     if self.cfg.notifications && !crate::app::in_sight(ctx) {
                         crate::notify::show(
                             format!("Downweave {} is out", r.version),
-                            "Open Downweave to read what is new and get it.".into(),
+                            "Click to read what is new and get it.".into(),
+                            None,
+                            self.show_requested.clone(),
+                            ctx.clone(),
                         );
                     }
                 }
@@ -129,20 +133,20 @@ impl DownweaveApp {
                         });
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if widgets::button(ui, ButtonKind::Primary, Some(Icon::External), "Get it", true, &p)
-                                .on_hover_text("Opens the release page: what is new, and the installer")
+                                .tip("Opens the release page: what is new, and the installer")
                                 .clicked()
                             {
                                 let _ = downweave_core::util::open_url(&release.url);
                                 close = true;
                             }
                             if widgets::button(ui, ButtonKind::Ghost, None, "Later", true, &p)
-                                .on_hover_text("Reminds you the next time Downweave starts")
+                                .tip("Reminds you the next time Downweave starts")
                                 .clicked()
                             {
                                 close = true;
                             }
                             skip = widgets::button(ui, ButtonKind::Tool, None, "Skip this one", true, &p)
-                                .on_hover_text("Stays quiet until a newer version is out")
+                                .tip("Stays quiet until a newer version is out")
                                 .clicked();
                         });
                     });

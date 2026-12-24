@@ -168,7 +168,7 @@
     .bar { display: flex; align-items: stretch; border-radius: 8px; overflow: hidden; background: #22252a;
       box-shadow: 0 2px 10px rgba(0,0,0,.35); border: 1px solid #464c54; }
     button { all: unset; box-sizing: border-box; cursor: pointer; color: #f2f4f8; font-size: 13px; line-height: 1; display: flex; align-items: center; gap: 7px; }
-    button:focus-visible { outline: 2px solid #4cc3b2; outline-offset: -2px; }
+    button:focus-visible { outline: 2px solid #7fb0ff; outline-offset: -2px; }
     .main { padding: 8px 11px 8px 10px; font-weight: 600; }
     .main:hover { background: #2a2e34; }
     .main svg { width: 16px; height: 16px; flex: none; }
@@ -190,7 +190,7 @@
     .msg { padding: 6px 4px; color: #c9cdd3; line-height: 1.4; }
     .msg.err { color: #f0857d; }
     .msg.ok { color: #67c587; }
-    .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid #4cc3b2; border-right-color: transparent;
+    .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid #7fb0ff; border-right-color: transparent;
       border-radius: 50%; animation: s .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
     @keyframes s { to { transform: rotate(360deg); } }
     .foot { display: flex; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.08); }
@@ -200,7 +200,7 @@
   `;
 
   const ICON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="#4cc3b2" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#7fb0ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';
 
   function build() {
     hostEl = document.createElement("downweave-video-button");
@@ -392,16 +392,16 @@
     } else if (r?.error) {
       panel.append(el("div", "msg err", r.error));
       if (r.ytdlp === false) {
-        panel.append(el("div", "msg", "Install yt-dlp in Downweave: Settings › Integrations › Install yt-dlp (one click)."));
+        panel.append(el("div", "msg", "Install yt-dlp in Downweave: Settings › Video & AI › Install yt-dlp (one click)."));
       }
     }
     const options = r?.options ?? [];
     if (options.length) {
-      panel.append(el("div", "sub", r.ffmpeg ? `${options.length} formats` : `${options.length} formats · install ffmpeg in Downweave for the sharpest ones`));
+      panel.append(el("div", "sub", r.ffmpeg ? `${options.length} formats` : `${options.length} formats · the sharpest need ffmpeg: Downweave › Settings › Video & AI`));
       const videos = options.filter((o) => !isSoundOnly(o));
       const audio = options.filter(isSoundOnly);
       if (videos.length) panel.append(el("div", "group", "VIDEO"));
-      for (const o of videos) panel.append(item(o.label.replace(/ \((picture and sound|joined with ffmpeg)\)$/, ""), o.size, o.available, () => pick({ type: "video-download", token: r.token, index: o.index }), o.available ? "" : "Needs ffmpeg (install it in Downweave › Settings › Integrations)"));
+      for (const o of videos) panel.append(item(o.label.replace(/ \((picture and sound|joined with ffmpeg)\)$/, ""), o.size, o.available, () => pick({ type: "video-download", token: r.token, index: o.index }), o.available ? "" : "Needs ffmpeg (install it in Downweave › Settings › Video & AI)"));
       if (audio.length) panel.append(el("div", "group", "AUDIO"));
       for (const o of audio) panel.append(item(o.label.replace(/^Audio only · /, ""), o.size, o.available, () => pick({ type: "video-download", token: r.token, index: o.index })));
     }
@@ -415,7 +415,7 @@
     if (fresh.length) {
       panel.append(el("div", "group", "PLAYED ON THIS PAGE"));
       for (const m of fresh.slice(0, 8)) {
-        const label = m.kind === "hls" ? `Stream (HLS) · ${m.name || "video"}` : m.name || "Video file";
+        const label = m.kind === "hls" ? `Stream · ${m.name || "video"}` : m.name || "Video file";
         panel.append(item(label, m.size, true, () => pick({ type: "grab-media", url: m.url })));
       }
     }

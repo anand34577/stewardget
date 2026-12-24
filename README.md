@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/anand34577/downweave/actions/workflows/ci.yml"><img src="https://github.com/anand34577/downweave/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/anand34577/downweave/releases/latest"><img src="https://img.shields.io/github/v/release/anand34577/downweave?color=0b7569" alt="Latest release"></a>
+  <a href="https://github.com/anand34577/downweave/releases/latest"><img src="https://img.shields.io/github/v/release/anand34577/downweave?color=1d5fd6" alt="Latest release"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-4b5563" alt="License"></a>
 </p>
 
@@ -67,6 +67,10 @@ All screenshots show demo data.
 | **Statistics.** Kept on your device only. | **History.** Every finished download stays searchable. |
 | ![Themes, accent colours and interface size](docs/images/appearance.png) | ![Queues](docs/images/queues.png) |
 | **Appearance.** Five themes, six accents, interface size from 70% to 150%. | **Queues.** Each with its own order, limit and schedule. |
+| ![Choosing single files from a ZIP on a website](docs/images/zip.png) | ![A QR code that sends a file to a phone](docs/images/phone.png) |
+| **Look inside a ZIP.** Take only the files you need. | **Send to phone.** Scan the code; the file comes over your Wi-Fi. |
+| ![Two computers downloading one file together](docs/images/together.png) | ![The download list in Hindi](docs/images/hindi.png) |
+| **Together.** A second computer fetches part of the file. | **Hindi.** The whole app, in Settings › Appearance. |
 
 Browser downloads open a small window, and each running download can have its own:
 
@@ -94,9 +98,20 @@ Browser downloads open a small window, and each running download can have its ow
 **Desktop app**
 - A sortable list or cards, a details panel with the connection map and speed graph, and full keyboard control.
 - <kbd>Ctrl</kbd>+<kbd>K</kbd> finds any page, setting, action or download.
+- In English or Hindi (हिन्दी), with a short setup checklist for the first days.
 - A site grabber, a link checker, a duplicate finder and a cleaner for leftovers.
 - Tray icon, system notifications, and messages by Gotify, ntfy or email.
 - Quit, sleep or shut down when everything is done, with a countdown you can cancel.
+
+**Your other devices**
+- Send finished files to a phone by scanning a QR code, straight over your Wi-Fi.
+- Connect your computers once with a code. Each can fetch part of a download through its own internet connection, and they send each other finished files.
+- Take an unfinished download on a USB drive and finish it on another computer.
+
+**More than whole files**
+- Look inside a ZIP on a website and take only the files you need.
+- Watch or listen while a file still downloads. Skipping ahead fetches that part first.
+- Check a damaged file and download only its broken parts, with a ZIP's own checksums, a `.torrent`, `.meta4` or `.metalink` list, or a good copy on a connected computer.
 
 **Browser extension**
 - Guided setup in the app. Right-click any link, or send all links of a page.
@@ -143,7 +158,7 @@ Your downloads and settings are kept unless you choose otherwise.
 ### Browser extension
 
 Open **Settings › Browser** in Downweave. Pick your browser (Chrome, Edge, Brave, Opera, Vivaldi or Firefox)
-and follow the three steps shown; the status turns green as soon as the extension connects. The app
+and follow the steps shown; the status turns green as soon as the extension connects. The app
 keeps the extension folder up to date when Downweave updates. From a terminal, `downweave extension` prints
 the same steps. Details: [Browser extension guide](https://github.com/anand34577/downweave/wiki/Browser-Extension).
 
@@ -167,7 +182,7 @@ The scripts that build the installers and packages are in [`packaging/`](packagi
 ### Refreshing an expired link
 
 Signed links (cloud drives, file hosts, CDNs) often expire. When a download stops with
-*HTTP 403/404/410* or *“the remote file changed”*:
+*Link expired*, *Access denied* or *File changed*:
 
 1. Select it and click **Refresh link** (or press <kbd>w</kbd> in the terminal UI).
 2. Downweave opens the page the download came from and waits.
@@ -200,7 +215,7 @@ Press <kbd>?</kbd> in the terminal UI for its shortcuts.
 
 ```sh
 downweave get https://example.com/big.iso                        # download here
-downweave get -c 16 -l 5M -d ~/Downloads URL1 URL2               # 16 connections, 5 MiB/s cap
+downweave get -c 16 -l 5M -d ~/Downloads URL1 URL2               # 16 connections, 5 MB/s cap
 downweave get --checksum sha256:9f86d0… URL                       # verify integrity
 downweave get -H "Cookie: session=abc" URL                        # custom headers
 downweave get -i links.txt                                        # read URLs from a file
@@ -220,7 +235,13 @@ downweave extension --open                                        # set up the b
 
 Downweave has **no telemetry, analytics or crash reporting**. It contacts the servers you download from, and
 the services you set up yourself, such as notifications. Once a day it asks GitHub for the newest version number, to tell you about new stable releases; you can switch that off in Settings › Privacy & data. The browser API listens on `127.0.0.1` only, rejects requests from web pages
-and can require a token. Settings are a plain JSON file, and the download list, history and statistics a SQLite database (`state.db`), in your
+and can require a token.
+
+Other devices can reach Downweave only when you ask for it. **Send to phone** offers the chosen files on your home
+network until its window closes; that link is not encrypted. **Work with my other computers** is off by default. It
+lets in only computers you connected with a code, and everything between them is encrypted.
+
+Settings are a plain JSON file, and the download list, history and statistics a SQLite database (`state.db`), in your
 data directory (`downweave config` shows where). For a portable install, put an empty file named `portable`
 next to the executables (the Windows portable zip has one) or set `DOWNWEAVE_DATA_DIR`. The data then lives in the `data` folder beside them.
 

@@ -3,9 +3,10 @@
 
 use downweave_core::DownloadView;
 use downweave_core::util::{format_bytes, format_speed};
-use egui::{Align, Layout, RichText, Ui, vec2};
+use egui::{Align, Layout, Ui, vec2};
 
 use crate::app::DownweaveApp;
+use crate::lang::{RichText, Tip};
 use crate::widgets::{self, part};
 
 impl DownweaveApp {
@@ -64,7 +65,7 @@ impl DownweaveApp {
                                 "Use this link again"
                             };
                             ui.add_enabled_ui(!last, |ui| {
-                                if widgets::toggle(ui, &mut on, &p).on_hover_text(tip).changed() {
+                                if widgets::toggle(ui, &mut on, &p).tip(tip).changed() {
                                     switch = Some((i, on));
                                 }
                             });

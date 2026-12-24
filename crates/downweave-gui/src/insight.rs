@@ -1,10 +1,11 @@
 //! The "why is it this fast?" card shown for running downloads.
 
 use downweave_core::{DownloadView, Fix, Insight, InsightContext, InsightTone, explain_speed, limit_notices};
-use egui::{CornerRadius, RichText, Ui};
+use egui::{CornerRadius, Ui};
 
 use crate::app::DownweaveApp;
 use crate::icons::Icon;
+use crate::lang::RichText;
 use crate::widgets::{self, ButtonKind};
 
 impl DownweaveApp {
@@ -22,7 +23,9 @@ impl DownweaveApp {
         match memo.get(&d.id) {
             Some((since, held))
                 if held.kind != fresh.kind
+                    // A problem is shown at once; only good news waits its turn.
                     && held.tone != InsightTone::Warn
+                    && fresh.tone != InsightTone::Warn
                     && since.elapsed() < std::time::Duration::from_secs(8) =>
             {
                 Some(held.clone())

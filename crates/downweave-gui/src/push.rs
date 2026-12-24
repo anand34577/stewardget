@@ -7,10 +7,11 @@ use std::sync::{Arc, Mutex};
 
 use downweave_core::Config;
 use downweave_core::notifiers::{self, Kind, Message, Security, Service, Target};
-use egui::{RichText, Ui};
+use egui::Ui;
 
 use crate::app::DownweaveApp;
 use crate::icons::Icon;
+use crate::lang::{Hint, RichText, Tip};
 use crate::settings::{row, section};
 use crate::theme::CONTROL_H;
 use crate::widgets::{self, ButtonKind, toggle};
@@ -37,7 +38,7 @@ impl DownweaveApp {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 for kind in Kind::ALL {
                     if widgets::button(ui, ButtonKind::Ghost, Some(Icon::Plus), kind.name(), true, &p)
-                        .on_hover_text(format!("Add a {} destination", kind.name()))
+                        .tip(format!("Add a {} destination", kind.name()))
                         .clicked()
                     {
                         let id = draft.remote_notify.next_id();
@@ -265,7 +266,7 @@ pub(crate) fn target_fields(
             |ui| {
                 let font = egui::FontId::proportional(12.0);
                 let text = widgets::fit_text(ui.painter(), &covered, &font, FIELD_W);
-                ui.label(RichText::new(text).size(12.0).color(p.text_dim)).on_hover_text(covered);
+                ui.label(RichText::new(text).size(12.0).color(p.text_dim)).tip(covered);
             },
         );
     }
@@ -273,7 +274,7 @@ pub(crate) fn target_fields(
 
 /// A text field of the standard width; `secret` hides what is typed.
 fn field(ui: &mut Ui, text: &mut String, hint: &str, secret: bool) {
-    ui.add_sized([FIELD_W, CONTROL_H], widgets::input(text).hint_text(hint).password(secret));
+    ui.add_sized([FIELD_W, CONTROL_H], widgets::input(text).hint(hint).password(secret));
 }
 
 /// A wrapping line of chips under a settings row.

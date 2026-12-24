@@ -1,0 +1,1511 @@
+        Queue	        कतार
+        Share	        शेयर करें
+(at most {} at once; the rest is left out)	(एक बार में ज़्यादा से ज़्यादा {}; बाकी छोड़ दिए गए)
++{} waiting	+{} इंतज़ार में
+1 at a time	एक बार में 1
+1 download in progress	1 डाउनलोड चल रहा है
+1 file	1 फ़ाइल
+1 file in this ZIP ({})	इस ZIP में 1 फ़ाइल ({})
+1 file saved.	1 फ़ाइल सेव हुई।
+1 hour	1 घंटा
+1 level deeper	1 स्तर अंदर
+1 part	1 हिस्सा
+1 waiting for its turn	1 अपनी बारी के इंतज़ार में
+15 minutes	15 मिनट
+2 hours	2 घंटे
+30 days	30 दिन
+30 minutes	30 मिनट
+3D and CAD	3D और CAD
+7 days	7 दिन
+A ZIP carries checksums for its files. Of other files, a missing end is found.	ZIP में उसकी फ़ाइलों के चेकसम होते हैं। बाकी फ़ाइलों में अधूरा आखिरी हिस्सा मिल जाता है।
+A backup holds your settings (without access tokens), history, statistics and download list. Restoring brings back the settings only.	बैकअप में सेटिंग्स (एक्सेस टोकन के बिना), इतिहास, आँकड़े और डाउनलोड सूची रहती है। वापस लाने पर सिर्फ़ सेटिंग्स आती हैं।
+A checksum belongs to one file. Add these links one at a time, or clear the checksum.	चेकसम एक ही फ़ाइल का होता है। ये लिंक एक-एक करके जोड़ें, या चेकसम हटाएँ।
+A computer between you and the internet. You only need one if your office or provider told you so.	आपके और इंटरनेट के बीच का एक कंप्यूटर। तभी चाहिए जब दफ़्तर या इंटरनेट कंपनी ने कहा हो।
+A copy was sent to {}.	एक कॉपी {} को भेज दी गई।
+A download failed	डाउनलोड असफल रहा
+A download finished	डाउनलोड पूरा हुआ
+A few steps to get the most out of Downweave.	Downweave का पूरा फ़ायदा लेने के लिए कुछ चरण।
+A file is never split into parts smaller than this.	फ़ाइल इससे छोटे हिस्सों में नहीं बाँटी जाती।
+A fingerprint some sites publish beside a file. Paste it in Properties and Downweave checks that the file arrived unchanged.	कुछ साइटें फ़ाइल के साथ उसकी पहचान देती हैं। इसे गुण में चिपकाएँ और Downweave जाँचेगा कि फ़ाइल बिना बदले आई है।
+A free helper that finds the video on a page. Without it, only .mpd manifests can be read.	एक मुफ़्त सहायक जो पेज पर वीडियो खोजता है। इसके बिना सिर्फ़ .mpd पढ़ी जा सकती है।
+A list of downloads that run one after another, with their own limit and hours, for example large files at night. You only need the Main queue to begin with.	डाउनलोड की सूची जो एक के बाद एक चलती है, अपनी सीमा और घंटों के साथ, जैसे रात में बड़ी फ़ाइलें। शुरू में सिर्फ़ मुख्य कतार काफ़ी है।
+A message in the corner of the screen when a download finishes or fails while Downweave is in the background, with Open and Show in folder.	Downweave पीछे हो और डाउनलोड पूरा या असफल हो, तो स्क्रीन के कोने में संदेश, “खोलें” और “फ़ोल्डर में दिखाएँ” के साथ।
+A program disguised as a document or picture: do not open it.	दस्तावेज़ या तस्वीर के रूप में छिपा प्रोग्राम: इसे न खोलें।
+A queue finished	कतार पूरी हुई
+A small window with speed, progress and Pause for each download you start on its own. It says "Download complete" at the end. Double-click a running download to open it any time.	हर अकेले शुरू किए डाउनलोड के लिए गति, प्रगति और रोकने वाली छोटी विंडो। अंत में “डाउनलोड पूरा हुआ” दिखाती है। चल रहे डाउनलोड पर दो बार क्लिक करके इसे कभी भी खोलें।
+A sortable list with columns, or cards with live figures	कॉलम वाली सूची, या ताज़ा आँकड़ों वाले कार्ड
+A time-of-day speed limit is active. It ends at the hour set in Settings.	समय के हिसाब वाली गति सीमा चालू है। यह सेटिंग्स में तय घंटे पर ख़त्म होगी।
+A time-of-day speed limit is in force; the limit picked here applies outside its hours. Click to change the hours.	अभी समय के हिसाब वाली गति सीमा लागू है; यहाँ चुनी सीमा उन घंटों के बाहर लागू होती है। घंटे बदलने के लिए क्लिक करें।
+AI assistants	AI सहायक
+About	परिचय
+About Downweave	Downweave के बारे में
+Accent colour	मुख्य रंग
+Accept a file without content	खाली फ़ाइल स्वीकार करें
+Accept invalid certificates	अमान्य प्रमाणपत्र मानें
+Access denied	अनुमति नहीं
+Access token	एक्सेस टोकन
+Action failed	काम असफल
+Action settings	चरणों की सेटिंग
+Add	जोड़ें
+Add a numbered series of files…	नंबर वाली फ़ाइलों की शृंखला जोड़ें…
+Add a step:	चरण जोड़ें:
+Add a {} destination	{} जोड़ें
+Add a {} destination for this queue	इस कतार के लिए {} जोड़ें
+Add category	श्रेणी जोड़ें
+Add download	डाउनलोड जोड़ें
+Add downloads	डाउनलोड जोड़ें
+Add downloads (Ctrl+N)	डाउनलोड जोड़ें (Ctrl+N)
+Add downloads…	डाउनलोड जोड़ें…
+Add download…	डाउनलोड जोड़ें…
+Add every link from a text file.	टेक्स्ट फ़ाइल के सभी लिंक जोड़ें।
+Add the link on the clipboard	क्लिपबोर्ड का लिंक जोड़ें
+Add to or remove from the selection	चयन में जोड़ें या हटाएँ
+Add to the queue paused. It starts when you start the queue, or at its scheduled time.	कतार में रोका हुआ जोड़ें। कतार शुरू करने पर, या तय समय पर चलेगा।
+Added	जोड़ा गया
+Added to the download list	डाउनलोड सूची में जोड़ा गया
+Added {} download	{} डाउनलोड जोड़ा गया
+Added {} downloads	{} डाउनलोड जोड़े गए
+Added {} to {}	{} जोड़ा गया, कतार: {}
+Address	पता
+Address copied. Paste it into the browser's address bar.	पता कॉपी हुआ। इसे ब्राउज़र की पता पट्टी में चिपकाएँ।
+Adds them to the queue paused. They start when you start the queue, or at its scheduled time.	इन्हें कतार में रोका हुआ जोड़ता है। कतार शुरू करने पर, या तय समय पर चलेंगे।
+Advanced	और विकल्प
+All	सभी
+All downloads	सभी डाउनलोड
+All downloads are finished	सभी डाउनलोड पूरे हुए
+All types	सभी प्रकार
+Almost there	बस पूरा होने वाला है
+Already in your list	पहले से सूची में है
+Already in your list: {} ({})	पहले से सूची में है: {} ({})
+Also delete the downloaded file	डाउनलोड की हुई फ़ाइल भी मिटाएँ
+Also delete the downloaded files	डाउनलोड की हुई फ़ाइलें भी मिटाएँ
+Also delete the files and partial data	फ़ाइलें और अधूरा डेटा भी मिटाएँ
+Also delete the partial data	अधूरा डेटा भी मिटाएँ
+Also follow links to other websites	दूसरी वेबसाइटों के लिंक पर भी जाएँ
+Amber	पीला
+An assistant such as Claude can add, check, pause, resume and remove your downloads (over MCP, the Model Context Protocol). Off by default.	Claude जैसा सहायक आपके डाउनलोड जोड़, जाँच, रोक, जारी और हटा सकता है (MCP, यानी Model Context Protocol से)। शुरू में बंद रहता है।
+Another program is using the file	कोई दूसरा प्रोग्राम फ़ाइल इस्तेमाल कर रहा है
+Any time	कभी भी
+Appearance	रूप-रंग
+Application token	ऐप टोकन
+Archives	आर्काइव
+As browsers do, so Windows can warn before an unknown program runs and Office opens documents in Protected View.	ब्राउज़र की तरह, ताकि Windows अनजान प्रोग्राम चलने से पहले चेतावनी दे और Office सुरक्षित दृश्य में खोले।
+As many as allowed	जितने हो सकें
+Ascending	बढ़ता क्रम
+Ask	पूछें
+Asking the page what it offers… this can take a few seconds.	पेज से पूछा जा रहा है कि उस पर क्या है… कुछ सेकंड लग सकते हैं।
+Asking yt-dlp for a fresh link…	yt-dlp से नया लिंक माँगा जा रहा है…
+Asks the project's GitHub page for the newest stable version, at start and once a day. Nothing about you or your downloads is sent, and nothing is installed by itself.	शुरू होने पर और दिन में एक बार GitHub पेज से नया संस्करण पूछता है। आपके या आपके डाउनलोड के बारे में कुछ नहीं भेजा जाता, और अपने आप कुछ नहीं लगता।
+At least one link has to stay on	कम से कम एक नेटवर्क चालू रहना चाहिए
+At once	एक साथ
+Auto-tune connections	कनेक्शन अपने आप तय करें
+Automatic steps for finished files	पूरी फ़ाइलों के लिए अपने आप होने वाले काम
+Average	औसत
+Back	वापस
+Back up settings	सेटिंग्स का बैकअप
+Back up…	बैकअप लें…
+Backup	बैकअप
+Backup and support	बैकअप और मदद
+Backup saved to {}	बैकअप यहाँ सहेजा गया: {}
+Bad link	ग़लत लिंक
+Blue	नीला
+Both files are kept; the new one gets a number in its name.	दोनों फ़ाइलें रहेंगी; नई के नाम में नंबर जुड़ेगा।
+Bring back the settings from before	पहले वाली सेटिंग्स वापस लाएँ
+Browse	चुनें
+Browser	ब्राउज़र
+Browser connected	ब्राउज़र जुड़ा है
+Browser error	ब्राउज़र में गड़बड़ी
+Browser extension	ब्राउज़र एक्सटेंशन
+Browser integration	ब्राउज़र से जुड़ाव
+Browser integration is disabled in Settings	सेटिंग्स में ब्राउज़र जुड़ाव बंद है
+Browser integration is off	ब्राउज़र से जुड़ाव बंद है
+Browser name (user agent)	ब्राउज़र नाम (user agent)
+Browser off	ब्राउज़र बंद
+Browsers don't let other apps open this page. Paste it into the address bar.	ब्राउज़र दूसरे ऐप को यह पेज नहीं खोलने देते। इसे पता पट्टी में चिपकाएँ।
+By category	श्रेणी के हिसाब से
+Can I turn the computer off in the middle?	क्या मैं बीच में कंप्यूटर बंद कर सकता हूँ?
+Can be paused	रोका जा सकता है
+Can't be paused	रोका नहीं जा सकता
+Can't continue	जारी नहीं रख सकते
+Can't save	सहेज नहीं सकते
+Can't save progress	प्रगति सहेजी नहीं जा रही
+Cancel	रद्द करें
+Card view	कार्ड में दिखाएँ
+Cards	कार्ड
+Carried downloads	साथ लाए गए डाउनलोड
+Carry on	जारी रखें
+Carry on a download	डाउनलोड जारी रखें
+Carry on a download from another computer…	दूसरे कंप्यूटर का डाउनलोड जारी रखें…
+Carry on elsewhere	दूसरी जगह जारी रखें
+Carry on elsewhere (USB drive)…	दूसरी जगह जारी रखें (USB ड्राइव)…
+Carrying on with “{}”	“{}” आगे जारी है
+Categories	श्रेणियाँ
+Categories and folders	श्रेणियाँ और फ़ोल्डर
+Change	बदलें
+Change folder	फ़ोल्डर बदलें
+Change it only if another program uses 7853. Set the same port in the extension's popup.	तभी बदलें जब कोई और प्रोग्राम 7853 इस्तेमाल करे। एक्सटेंशन की विंडो में भी यही पोर्ट डालें।
+Change the limit	सीमा बदलें
+Change the speed limit…	गति सीमा बदलें…
+Changes are saved as you make them	बदलाव तुरंत सहेजे जाते हैं
+Changes take effect right away, without reconnecting	बदलाव तुरंत लागू होते हैं, दोबारा जुड़े बिना
+Changes take effect right away, without reconnecting or losing data	बदलाव तुरंत लागू होते हैं, दोबारा जुड़े या डेटा खोए बिना
+Check	जाँचें
+Check again	फिर जाँचें
+Check and repair a file	फ़ाइल जाँचें और ठीक करें
+Check and repair a file…	फ़ाइल जाँचें और ठीक करें…
+Check and repair…	जाँचें और ठीक करें…
+Check links	लिंक जाँचें
+Check now	अभी जाँचें
+Check that the link is right, or open the page and start the download again.	देखें कि लिंक सही है, या पेज खोलकर डाउनलोड फिर शुरू करें।
+Check the spelling, or search by site or file type.	वर्तनी जाँचें, या साइट या फ़ाइल के प्रकार से खोजें।
+Check your internet connection, then retry.	इंटरनेट कनेक्शन जाँचें, फिर आज़माएँ।
+Checking the file's size and whether it can be downloaded in parts.	फ़ाइल का आकार देखा जा रहा है और यह भी कि वह हिस्सों में आ सकती है या नहीं।
+Checking the file. Nothing is changed.	फ़ाइल जाँची जा रही है। कुछ बदला नहीं जाता।
+Checking the link…	लिंक जाँचा जा रहा है…
+Checking…	जाँच हो रही है…
+Checksum	चेकसम
+Checksum list	चेकसम सूची
+Checksum verified	चेकसम सही है
+Choose a folder for your downloads.	डाउनलोड के लिए फ़ोल्डर चुनें।
+Choose a folder.	फ़ोल्डर चुनें।
+Choose another folder, or connect the drive, then retry.	दूसरा फ़ोल्डर चुनें, या ड्राइव जोड़ें, फिर आज़माएँ।
+Choose file…	फ़ाइल चुनें…
+Choose program…	प्रोग्राम चुनें…
+Choose where downloads go	डाउनलोड कहाँ जाएँ, चुनें
+Choose where to save…	कहाँ सेव करना है, चुनें…
+Chrome, Edge, Brave, Opera, Vivaldi and Firefox can hand their downloads to Downweave. Setting it up takes about a minute.	Chrome, Edge, Brave, Opera, Vivaldi और Firefox अपने डाउनलोड Downweave को दे सकते हैं। इसमें लगभग एक मिनट लगता है।
+Claude Desktop and others	Claude Desktop और दूसरे
+Clean up, check links, back up…	सफ़ाई, लिंक जाँच, बैकअप…
+Clear completed downloads	पूरे हुए डाउनलोड हटाएँ
+Clear history	इतिहास मिटाएँ
+Clear search	खोज हटाएँ
+Clear the history?	इतिहास मिटाएँ?
+Clear the selection (Esc)	चयन हटाएँ (Esc)
+Clear {} completed from the list	{} पूरे हुए सूची से हटाएँ
+Clear…	खाली करें…
+Click Add download, paste a link (Ctrl+V), copy a file link anywhere, or download from your browser with the Downweave extension.	“डाउनलोड जोड़ें” पर क्लिक करें, लिंक चिपकाएँ (Ctrl+V), कहीं से भी फ़ाइल का लिंक कॉपी करें, या Downweave एक्सटेंशन के साथ ब्राउज़र से डाउनलोड करें।
+Click to read what is new and get it.	नया क्या है पढ़ने और पाने के लिए क्लिक करें।
+Click “Load Temporary Add-on…” and choose manifest.json in this folder. Firefox removes temporary add-ons when it closes.	“Load Temporary Add-on…” पर क्लिक करें और इस फ़ोल्डर से manifest.json चुनें। Firefox बंद होने पर अस्थायी ऐड-ऑन हट जाते हैं।
+Click “Load unpacked” and choose this folder:	“Load unpacked” पर क्लिक करें और यह फ़ोल्डर चुनें:
+Clients send it as “Authorization: Bearer”.	क्लाइंट इसे “Authorization: Bearer” के रूप में भेजते हैं।
+Close	बंद करें
+Close details	विवरण बंद करें
+Close the program that uses it, or wait for the virus scan to finish, then retry.	जो प्रोग्राम इसे इस्तेमाल कर रहा है उसे बंद करें, या वायरस स्कैन पूरा होने दें, फिर आज़माएँ।
+Close when finished	पूरा होने पर बंद करें
+Closing the window	विंडो बंद करने पर
+Code	कोड
+Collapse sidebar	साइडबार छोटा करें
+Colour	रंग
+Columns	कॉलम
+Command line	कमांड लाइन
+Compact rows	छोटी पंक्तियाँ
+Compare with	इससे मिलाएँ
+Compare with copied	कॉपी किए से मिलाएँ
+Complete: {}	पूरे: {}
+Completed	पूर्ण
+Completion sound	पूरा होने की आवाज़
+Connect	जोड़ें
+Connect another computer	दूसरा कंप्यूटर जोड़ें
+Connect browser	ब्राउज़र जोड़ें
+Connect browser…	ब्राउज़र जोड़ें…
+Connect your browser	अपना ब्राउज़र जोड़ें
+Connected to {}	{} से जुड़ा है
+Connected with “{}”.	“{}” से जुड़ गया।
+Connecting	जुड़ रहा है
+Connecting…	जुड़ रहा है…
+Connection	कनेक्शन
+Connection lost	कनेक्शन टूट गया
+Connection lost, trying again	कनेक्शन टूटा, फिर कोशिश हो रही है
+Connection map	कनेक्शन का नक़्शा
+Connections	कनेक्शन
+Connections per file	हर फ़ाइल के कनेक्शन
+Connect…	जोड़ें…
+Contacting the server	सर्वर से संपर्क हो रहा है
+Continue unfinished downloads when Downweave opens.	Downweave खुलते ही अधूरे डाउनलोड जारी करें।
+Copy	कॉपी करें
+Copy a link anywhere, then paste it here.	कहीं से लिंक कॉपी करें, फिर यहाँ चिपकाएँ।
+Copy address	पता कॉपी करें
+Copy checksum	चेकसम कॉपी करें
+Copy details	विवरण कॉपी करें
+Copy file path	फ़ाइल का पता कॉपी करें
+Copy folder path	फ़ोल्डर का पता कॉपी करें
+Copy its link, then press Ctrl+V in Downweave or click Add. You can also drop links or a text file with links onto the window. With the browser extension, downloads you start in the browser come here by themselves.	उसका लिंक कॉपी करें, फिर Downweave में Ctrl+V दबाएँ या “जोड़ें” पर क्लिक करें। लिंक या लिंक वाली टेक्स्ट फ़ाइल विंडो पर छोड़ भी सकते हैं। ब्राउज़र एक्सटेंशन के साथ ब्राउज़र के डाउनलोड अपने आप यहाँ आते हैं।
+Copy link	लिंक कॉपी करें
+Copy links	लिंक कॉपी करें
+Copy settings	सेटिंग्स कॉपी करें
+Copy the checksum from the download page first, then click here	पहले डाउनलोड पेज से चेकसम कॉपी करें, फिर यहाँ क्लिक करें
+Copy the link again from the page, or correct it in Properties (F2).	पेज से लिंक फिर कॉपी करें, या गुण (F2) में ठीक करें।
+Correct the link	लिंक ठीक करें
+Could not change the login item: {}	कंप्यूटर के साथ शुरू होने की सेटिंग नहीं बदली: {}
+Could not delete: {}	मिटा नहीं सके: {}
+Could not read the file: {}	फ़ाइल पढ़ नहीं सके: {}
+Could not restore: {}	वापस नहीं ला सके: {}
+Could not save the backup: {}	बैकअप सहेजा नहीं जा सका: {}
+Could not write the backup: {}	बैकअप लिख नहीं सके: {}
+Could not write the file: {}	फ़ाइल लिख नहीं सके: {}
+Couldn't check: {}	जाँच नहीं सके: {}
+Couldn't open it: {}	इसे खोल नहीं सके: {}
+Couldn't open the folder: {}	फ़ोल्डर खोल नहीं सके: {}
+Couldn't renew the link: {}	लिंक नया नहीं हो सका: {}
+Couldn't send	भेज नहीं सके
+Couldn't write the file: {}	फ़ाइल लिख नहीं सके: {}
+Counting since {}	{} से गिनती
+Create a new token; clients need the new one	नया टोकन बनाएँ; क्लाइंट में नया डालना होगा
+Create an application in Gotify and paste its token here.	Gotify में ऐप बनाएँ और उसका टोकन यहाँ चिपकाएँ।
+Create queue	कतार बनाएँ
+Create that queue	वह कतार बनाएँ
+Created {}	{} बनाया गया
+Creates a token and copies it	टोकन बनाकर कॉपी करता है
+Custom	अपनी
+Custom…	अपनी पसंद…
+Damaged file	फ़ाइल ख़राब
+Dangerous: anyone on the way could swap the file. Only for a server of your own that you trust.	ख़तरनाक: बीच में कोई भी फ़ाइल बदल सकता है। सिर्फ़ अपने भरोसेमंद सर्वर के लिए।
+Dark	गहरी
+Dark mode and light mode	गहरी और हल्की थीम
+Data folder	डेटा फ़ोल्डर
+Data restored	डेटा वापस लाया गया
+Data this month	इस महीने का डेटा
+Date added	जोड़ने की तारीख़
+Days	दिन
+Delete for good?	हमेशा के लिए मिटाएँ?
+Delete queue	कतार हटाएँ
+Delete queue…	कतार हटाएँ…
+Delete the archive afterwards	बाद में आर्काइव मिटाएँ
+Delete them all	सब मिटाएँ
+Delete this category. Its files stay where they are.	यह श्रेणी हटाएँ। इसकी फ़ाइलें जहाँ हैं वहीं रहेंगी।
+Delete to the Recycle Bin	रीसायकल बिन में मिटाएँ
+Delete “{}”?	“{}” हटाएँ?
+Deleted for good	हमेशा के लिए मिटाया गया
+Deleted for good: this can't be undone.	हमेशा के लिए मिट जाएगा: इसे वापस नहीं ला सकते।
+Deleted {}	{} हटाया गया
+Deleted {} files, freeing {}	{} फ़ाइलें मिटाईं, {} जगह बनी
+Descending	घटता क्रम
+Destinations	कहाँ भेजें
+Details	विवरण
+Different limit during set hours	कुछ घंटों में अलग सीमा
+Disconnect	हटाएँ
+Disk images	डिस्क इमेज
+Disk space	डिस्क की जगह
+Do nothing	कुछ न करें
+Documents	दस्तावेज़
+Does it keep running when I close the window?	विंडो बंद करने पर क्या यह चलता रहता है?
+Don't ask again	फिर न पूछें
+Don't show this window for finished downloads	पूरे हुए डाउनलोड के लिए यह विंडो न दिखाएँ
+Done	पूरा
+Done. Pin Downweave to the toolbar if you like. The status above turns green once the extension connects.	हो गया। चाहें तो Downweave को टूलबार पर पिन करें। एक्सटेंशन जुड़ते ही ऊपर की स्थिति हरी हो जाती है।
+Done: {}	पूरा: {}
+Download	डाउनलोड करें
+Download 1 file ({})	1 फ़ाइल डाउनलोड करें ({})
+Download again	फिर से डाउनलोड करें
+Download complete	डाउनलोड पूरा हुआ
+Download complete window	डाउनलोड पूरा होने की विंडो
+Download complete – {}	डाउनलोड पूरा – {}
+Download failed	डाउनलोड असफल रहा
+Download finished	डाउनलोड पूरा हुआ
+Download folder	डाउनलोड फ़ोल्डर
+Download it again from the beginning	इसे शुरू से दोबारा डाउनलोड करें
+Download later	बाद में डाउनलोड करें
+Download over several networks at once	एक साथ कई नेटवर्क से डाउनलोड करें
+Download properties	डाउनलोड के गुण
+Download removed	डाउनलोड हटाया गया
+Download the {} that work	जो {} चलते हैं उन्हें डाउनलोड करें
+Download your first file	अपनी पहली फ़ाइल डाउनलोड करें
+Download {}	{} डाउनलोड करें
+Download {} files	{} फ़ाइलें डाउनलोड करें
+Download {} files ({})	{} फ़ाइलें डाउनलोड करें ({})
+Downloaded	डाउनलोड हुआ
+Downloading	डाउनलोड जारी
+Downloading without the other computer. {}	दूसरे कंप्यूटर के बिना डाउनलोड हो रहा है। {}
+Downloading ×{}	डाउनलोड हो रहा है ×{}
+Downloading “{}”	“{}” डाउनलोड हो रहा है
+Downloads	डाउनलोड
+Downloads are sorted by file extension. Add your own categories, and choose where each kind of file goes: empty means the download folder (plus a sub-folder when “Sort into category folders” is on).	डाउनलोड फ़ाइल एक्सटेंशन से छाँटे जाते हैं। अपनी श्रेणियाँ जोड़ें और चुनें कि हर तरह की फ़ाइल कहाँ जाए: खाली यानी डाउनलोड फ़ोल्डर (और “श्रेणी के फ़ोल्डर में रखें” चालू हो तो उसका उप-फ़ोल्डर)।
+Downloads are spread over every switched-on network that is connected. If a file has mirrors, each one is tried on each network.	डाउनलोड हर चालू और जुड़े नेटवर्क पर बँटते हैं। फ़ाइल के मिरर हों तो हर एक को हर नेटवर्क पर आज़माया जाता है।
+Downloads in this view will appear here.	इस सूची के डाउनलोड यहाँ दिखेंगे।
+Downloads started in your browser go to Downweave. When Downweave isn't running, the browser keeps them.	ब्राउज़र में शुरू किए डाउनलोड Downweave में आते हैं। Downweave न चल रहा हो तो ब्राउज़र उन्हें रखता है।
+Downloads that are paused or wait for their turn are under Not running.	रोके हुए या बारी का इंतज़ार करते डाउनलोड “रुके हुए” में हैं।
+Downloads that stop with an error show up here, with a way to fix them.	गड़बड़ी से रुके डाउनलोड यहाँ दिखते हैं, ठीक करने के तरीक़े के साथ।
+Downloads the official yt-dlp from GitHub and checks it. Takes a few seconds.	GitHub से असली yt-dlp लाकर जाँचता है। कुछ सेकंड लगते हैं।
+Downloads the official yt-dlp from GitHub into Downweave's folder and checks its SHA-256. No admin rights needed.	GitHub से असली yt-dlp को Downweave के फ़ोल्डर में लाकर उसका SHA-256 जाँचता है। एडमिन अधिकार नहीं चाहिए।
+Downloads wait until next month, or until you raise the limit. Click to change it.	डाउनलोड अगले महीने तक, या सीमा बढ़ाने तक रुके रहेंगे। बदलने के लिए क्लिक करें।
+Downloads you start in the browser come here (port {})	ब्राउज़र में शुरू किए डाउनलोड यहाँ आते हैं (पोर्ट {})
+Downloads you start in the browser now go to Downweave. Right-click a link for “Download with Downweave”.	ब्राउज़र में शुरू किए डाउनलोड अब Downweave में आएँगे। लिंक पर राइट-क्लिक करके “Download with Downweave” चुनें।
+Downloads you start in the browser then come here by themselves.	फिर ब्राउज़र में शुरू किए डाउनलोड अपने आप यहाँ आएँगे।
+Downweave backup	Downweave बैकअप
+Downweave can look for the video or audio on it.	Downweave इस पर वीडियो या ऑडियो खोज सकता है।
+Downweave can't use this folder: {}	Downweave यह फ़ोल्डर इस्तेमाल नहीं कर सकता: {}
+Downweave could not listen on {}. Another program probably uses this port: choose a different port under More browser options below, and enter the same port in the extension's popup.	Downweave {} पर नहीं सुन सका। शायद कोई और प्रोग्राम यह पोर्ट इस्तेमाल कर रहा है: नीचे “ब्राउज़र के और विकल्प” में दूसरा पोर्ट चुनें और वही एक्सटेंशन की विंडो में डालें।
+Downweave could not write its download list: {}. Free some disk space or check the data folder; it keeps trying.	Downweave अपनी डाउनलोड सूची नहीं लिख सका: {}। डिस्क पर जगह बनाएँ या डेटा फ़ोल्डर जाँचें; यह कोशिश करता रहेगा।
+Downweave finds these programs by itself. If they are missing, install them with one click, or point to a copy you already have.	Downweave ये प्रोग्राम ख़ुद ढूँढता है। न हों तो एक क्लिक में लगाएँ, या अपने पास मौजूद कॉपी चुनें।
+Downweave has no telemetry, analytics, crash reporting or ads. Besides the downloads you start, it only asks GitHub for the newest version number, which you can switch off below. Other computers can't reach it.	Downweave कोई निगरानी, विश्लेषण, क्रैश रिपोर्ट या विज्ञापन नहीं रखता। आपके डाउनलोड के अलावा यह सिर्फ़ GitHub से नए संस्करण का नंबर पूछता है, जिसे नीचे बंद कर सकते हैं। दूसरे कंप्यूटर इस तक नहीं पहुँच सकते।
+Downweave has to be open on both.	दोनों पर Downweave खुला होना चाहिए।
+Downweave isn't connected to the browser. Turn it on in Settings › Browser, or paste the new link below.	Downweave ब्राउज़र से जुड़ा नहीं है। इसे सेटिंग्स › ब्राउज़र में चालू करें, या नीचे नया लिंक चिपकाएँ।
+Downweave keeps waiting for the link in the background	Downweave पीछे से लिंक का इंतज़ार करता रहेगा
+Downweave on GitHub	GitHub पर Downweave
+Downweave opens the download page. Start the download there again (log in first if needed) and Downweave catches the new link automatically and continues.	Downweave डाउनलोड वाला पेज खोलेगा। वहाँ डाउनलोड फिर शुरू करें (ज़रूरत हो तो पहले लॉग इन करें); Downweave नया लिंक अपने आप पकड़कर जारी रखेगा।
+Downweave reconnects them by itself. If this keeps happening, fewer connections often work better.	Downweave उन्हें अपने आप जोड़ लेता है। बार-बार हो तो कम कनेक्शन अक्सर बेहतर चलते हैं।
+Downweave runs without a data folder	Downweave बिना डेटा फ़ोल्डर के चल रहा है
+Downweave settings	Downweave सेटिंग्स
+Downweave starts with your computer from now on	अब से Downweave कंप्यूटर के साथ शुरू होगा
+Downweave test	Downweave जाँच
+Downweave will close	Downweave बंद हो जाएगा
+Downweave {} is out	Downweave {} आ गया है
+Downweave — idle	Downweave — कुछ नहीं चल रहा
+Downweave — {} downloading, {}	Downweave — {} डाउनलोड हो रहे हैं, {}
+Drag downloads onto it in the sidebar, choose Move to queue in their menu, or pick it when you add a download.	डाउनलोड को साइडबार में इस पर खींचें, उनके मेनू में “कतार में ले जाएँ” चुनें, या जोड़ते समय इसे चुनें।
+Drive full	ड्राइव भर गई
+Drop to add the links	लिंक जोड़ने के लिए यहाँ छोड़ें
+Duplicate files	एक जैसी फ़ाइलें
+Each file goes to its category folder.	हर फ़ाइल अपनी श्रेणी के फ़ोल्डर में जाती है।
+Each file goes to the folder of its category, such as Video or Music.	हर फ़ाइल अपनी श्रेणी के फ़ोल्डर में जाती है, जैसे वीडियो या संगीत।
+Each queue runs its downloads in order, with its own limit and schedule. Drag downloads onto a queue in the sidebar, or use Move to queue in their menu.	हर कतार अपने डाउनलोड क्रम से चलाती है, अपनी सीमा और समय के साथ। डाउनलोड को साइडबार की कतार पर खींचें, या उनके मेनू में “कतार में ले जाएँ” चुनें।
+Each queue says for itself whether this destination hears about it: Queues & schedule, then Edit on a queue.	हर कतार ख़ुद तय करती है कि यहाँ बताया जाए या नहीं: कतार और समय, फिर कतार पर “बदलें”।
+Earlier downloads from it averaged {}.	पहले के डाउनलोड का औसत {} था।
+Earlier downloads from it averaged {}. Its load, or your network, may be the cause.	पहले के डाउनलोड का औसत {} था। कारण सर्वर पर भार या आपका नेटवर्क हो सकता है।
+Ebooks	ई-बुक
+Edit	बदलें
+Edit category	श्रेणी बदलें
+Edit queue	कतार बदलें
+Edit queue…	कतार बदलें…
+Email	ईमेल
+Empty file	खाली फ़ाइल
+Enter at least one link.	कम से कम एक लिंक डालें।
+Enter the link the file came from, to fetch the good parts.	सही हिस्से लाने के लिए वह लिंक डालें जहाँ से फ़ाइल आई थी।
+Every entry is forgotten. Your files and the download list stay as they are.	हर प्रविष्टि हट जाएगी। आपकी फ़ाइलें और डाउनलोड सूची वैसी ही रहेंगी।
+Every part of a file gets a connection of its own, which is usually fastest. Switch it off if a site has trouble.	फ़ाइल के हर हिस्से को अपना कनेक्शन मिलता है, जो आम तौर पर सबसे तेज़ है। किसी साइट में दिक़्क़त हो तो बंद करें।
+Every queue	हर कतार
+Everything finished	सब कुछ पूरा हुआ
+Expand sidebar	साइडबार बड़ा करें
+Export CSV	CSV सहेजें
+Export links	लिंक सहेजें
+Export {} links…	{} लिंक सहेजें…
+Exported {} entries	{} प्रविष्टियाँ सहेजी गईं
+Exported {} links	{} लिंक सहेजे गए
+Export…	सहेजें…
+Extensions	एक्सटेंशन
+Failed	असफल
+Failed – {}	असफल – {}
+Failed: {}	असफल: {}
+Failures count once automatic retries are used up.	असफलता तभी गिनी जाती है जब अपने आप होने वाली कोशिशें ख़त्म हो जाएँ।
+Faster than usual from this server	इस सर्वर से आम तौर से तेज़
+Fastest sources	सबसे तेज़ स्रोत
+Fetch from	यहाँ से लाएँ
+Fetching the damaged parts…	खराब हिस्से लाए जा रहे हैं…
+File	फ़ाइल
+File changed	फ़ाइल बदल गई
+File missing	फ़ाइल नहीं मिली
+File moved or deleted	फ़ाइल हटाई या मिटाई गई
+File name	फ़ाइल का नाम
+File types	फ़ाइल के प्रकार
+Files can only be shared in a home network.	फ़ाइलें सिर्फ़ घर के नेटवर्क में शेयर की जा सकती हैं।
+Files of this type are sorted here automatically when they finish.	इस तरह की फ़ाइलें पूरी होने पर अपने आप यहाँ आती हैं।
+Fills in the command above, so that every finished file is scanned	ऊपर का आदेश भर देता है, ताकि हर पूरी फ़ाइल स्कैन हो
+Filter by name or link	नाम या लिंक से छाँटें
+Find	खोजें
+Find a file, for example .pdf	फ़ाइल खोजें, जैसे .pdf
+Find any page, setting or download	कोई भी पेज, सेटिंग या डाउनलोड खोजें
+Find files	फ़ाइलें खोजें
+Find files on a web page	वेब पेज पर फ़ाइलें खोजें
+Find video	वीडियो खोजें
+Finds identical files in your download folders (compared by content, not by name) so you can free the space.	डाउनलोड फ़ोल्डरों में एक जैसी फ़ाइलें खोजता है (नाम से नहीं, अंदर के डेटा से), ताकि जगह खाली कर सकें।
+Finds the damaged parts of a file and downloads only those, instead of the whole file again.	फ़ाइल के खराब हिस्से खोजकर सिर्फ़ उन्हें डाउनलोड करता है, पूरी फ़ाइल दोबारा नहीं।
+Finds the video and audio files behind a page (File › Get video or audio from a page). Downweave doesn't include it.	पेज के पीछे की वीडियो और ऑडियो फ़ाइलें खोजता है (फ़ाइल › पेज से वीडियो या ऑडियो लें)। Downweave के साथ नहीं आता।
+Finished	पूरे हुए
+Finished downloads are recorded here and stay, even after you clear them from the list.	पूरे हुए डाउनलोड यहाँ दर्ज होते हैं और रहते हैं, सूची से हटाने के बाद भी।
+Finished downloads stay here until you clear them. History keeps a permanent log.	पूरे हुए डाउनलोड यहाँ रहते हैं जब तक आप उन्हें न हटाएँ। इतिहास में स्थायी रिकॉर्ड रहता है।
+Finished downloads will show up here.	पूरे हुए डाउनलोड यहाँ दिखेंगे।
+Finished files go to the Recycle Bin. Partial data is deleted for good.	पूरी फ़ाइलें रीसायकल बिन में जाएँगी। अधूरा डेटा हमेशा के लिए मिट जाएगा।
+Finished files stay where they are; a new copy is downloaded.	पूरी फ़ाइलें जहाँ हैं वहीं रहेंगी; नई कॉपी डाउनलोड होगी।
+Finished files you delete here can be restored. Off: they are gone for good. Unfinished data is always deleted right away.	यहाँ मिटाई पूरी फ़ाइलें वापस लाई जा सकती हैं। बंद: हमेशा के लिए मिट जाती हैं। अधूरा डेटा हमेशा तुरंत मिटता है।
+Finished in {}	{} में पूरा
+Finished {}	{} पूरा हुआ
+Finished: {}	पूरा हुआ: {}
+Finishing the last pieces.	आख़िरी हिस्से आ रहे हैं।
+First or last download	पहला या आख़िरी डाउनलोड
+First retry after	पहली दोबारा कोशिश
+Fold away	समेटें
+Folder	फ़ोल्डर
+Folder for {}	{} का फ़ोल्डर
+Folder names can use {} {} {} {} {}.	फ़ोल्डर के नाम में ये चलते हैं: {} {} {} {} {}।
+Folder path copied	फ़ोल्डर का पता कॉपी हुआ
+Follow links	लिंक के पीछे जाएँ
+Fonts	फ़ॉन्ट
+For a phone or metered connection: downloads wait once this much has arrived in the calendar month. Leave it empty for no limit.	फ़ोन या सीमित डेटा के लिए: महीने में इतना आ जाने पर डाउनलोड रुक जाते हैं। सीमा न चाहिए तो खाली छोड़ें।
+For all downloads together. Leave it empty for no limit.	सभी डाउनलोड के लिए एक साथ। सीमा न चाहिए तो खाली छोड़ें।
+For clients that start a program. Paste this into the client's MCP settings.	जो क्लाइंट प्रोग्राम शुरू करते हैं उनके लिए। इसे क्लाइंट की MCP सेटिंग्स में चिपकाएँ।
+For downloads from the browser, show name, size, folder and queue first, with Download now and Download later.	ब्राउज़र के डाउनलोड में पहले नाम, आकार, फ़ोल्डर और कतार दिखाएँ, अभी या बाद में डाउनलोड के विकल्प के साथ।
+For example 9, 9:30, 21:30 or 9 pm	जैसे 9, 9:30, 21:30 या 9 pm
+For example a virus scanner or an unpacker. {}, {}, {} and {} are filled in; quote paths with spaces. No shell is used.	जैसे वायरस स्कैनर या आर्काइव खोलने वाला। {}, {}, {} और {} अपने आप भरते हैं; ख़ाली जगह वाले पते उद्धरण चिह्न में लिखें।
+For example slower during work hours, so the connection stays usable. Overrides the limit above while it runs.	जैसे काम के समय धीमा, ताकि इंटरनेट चलता रहे। चालू रहने पर ऊपर की सीमा की जगह लेता है।
+For example smtp.gmail.com or smtp.office365.com.	जैसे smtp.gmail.com या smtp.office365.com।
+For queues	इन कतारों के लिए
+For this time only. Before the computer sleeps or shuts down, Downweave counts down so that you can cancel.	सिर्फ़ इस बार के लिए। कंप्यूटर स्लीप या बंद होने से पहले उलटी गिनती होती है, ताकि आप रद्द कर सकें।
+Forwarding limit	आगे भेजने की सीमा
+Found with {}	{} से मिला
+Free helper programs that find the video on a page, and join its picture and sound into one file.	मुफ़्त सहायक प्रोग्राम जो पेज पर वीडियो खोजते हैं, और उसकी तस्वीर और आवाज़ को एक फ़ाइल में जोड़ते हैं।
+Free software, no telemetry, no accounts.	मुफ़्त सॉफ़्टवेयर, कोई निगरानी नहीं, कोई खाता नहीं।
+Free some space, or choose another folder in the download's Properties, then press Resume. What was downloaded stays.	थोड़ी जगह बनाएँ, या डाउनलोड के गुण में दूसरा फ़ोल्डर चुनें, फिर “जारी रखें” दबाएँ। जो डाउनलोड हो चुका है वह रहता है।
+Free up some space or choose another folder, then retry.	थोड़ी जगह बनाएँ या दूसरा फ़ोल्डर चुनें, फिर दोबारा आज़माएँ।
+Fri	शुक्र
+From	भेजने वाला
+From 22:00 to 6:00 runs through the night.	22:00 से 6:00 यानी पूरी रात।
+From now on, browser downloads start right away, without this window. Turn it back on in Settings › General.	आगे से ब्राउज़र के डाउनलोड इस विंडो के बिना सीधे शुरू होंगे। इसे सेटिंग्स › सामान्य में फिर चालू कर सकते हैं।
+From page	किस पेज से
+From the browser	ब्राउज़र से
+General	सामान्य
+Generate	बनाएँ
+Get a new link for this file; what is already downloaded is kept	इस फ़ाइल का नया लिंक लें; जो डाउनलोड हो चुका है वह बना रहेगा
+Get all files from a web page…	वेब पेज की सभी फ़ाइलें लें…
+Get ffmpeg…	ffmpeg पाएँ…
+Get it	पाएँ
+Get it…	पाएँ…
+Get ready for videos	वीडियो के लिए तैयारी करें
+Get video or audio from a page…	पेज से वीडियो या ऑडियो लें…
+Getting started	शुरुआत
+Give the category a name.	श्रेणी को नाम दें।
+Give the queue a name.	कतार को नाम दें।
+Go to History	इतिहास पर जाएँ
+Go to Overview	“एक नज़र में” पर जाएँ
+Go to Statistics	आँकड़ों पर जाएँ
+Go to Tools: duplicates, leftovers, check links, back up	टूल पर जाएँ: एक जैसी फ़ाइलें, बचे हिस्से, लिंक जाँच, बैकअप
+Got a fresh link; the download continues where it stopped	नया लिंक मिल गया; डाउनलोड वहीं से जारी है
+Green	हरा
+HTTP/1.1 only	सिर्फ़ HTTP/1.1
+Header name	हेडर का नाम
+Header value	हेडर का मान
+Headers	हेडर
+Held at the overall limit ({})	कुल सीमा पर ({})
+Held at the queue's limit ({})	कतार की सीमा पर ({})
+Held at this download's limit ({})	इस डाउनलोड की सीमा पर ({})
+Help	मदद
+Here the download stays paused.	यहाँ डाउनलोड रुका रहेगा।
+Hide	छिपाएँ
+Hide details	विवरण छिपाएँ
+Hide the summary	सारांश छिपाएँ
+Hide this checklist. Help › Setup checklist brings it back.	यह सूची छिपाएँ। मदद › सेटअप की सूची से वापस आती है।
+History	इतिहास
+Hours	घंटे
+How do I connect my browser?	मैं अपना ब्राउज़र कैसे जोड़ूँ?
+How do I download something?	मैं कुछ डाउनलोड कैसे करूँ?
+How long to wait for a site to answer before trying again.	दोबारा कोशिश से पहले साइट के जवाब का कितना इंतज़ार करें।
+How many files transfer at the same time.	एक समय में कितनी फ़ाइलें आएँ।
+How many of its downloads run at the same time. All queues together: {}.	इसके कितने डाउनलोड एक साथ चलें। सभी कतारें मिलाकर: {}।
+How many parts of a file are fetched at the same time. 8 to 16 suits most sites; Downweave uses fewer when a site asks for it.	फ़ाइल के कितने हिस्से एक साथ आएँ। ज़्यादातर साइटों के लिए 8 से 16 ठीक है; साइट कहे तो Downweave कम कर देता है।
+How many parts of one file are fetched at the same time. More is often faster, up to what the site allows.	एक फ़ाइल के कितने हिस्से एक साथ आते हैं। ज़्यादा अक्सर तेज़ होता है, जितना साइट अनुमति दे।
+How many times a link may send Downweave on to another address.	लिंक Downweave को कितनी बार दूसरे पते पर भेज सकता है।
+How often a broken connection is tried again at once, before the download counts as failed.	टूटा कनेक्शन कितनी बार तुरंत आज़माया जाए, इससे पहले कि डाउनलोड असफल माना जाए।
+Identify as	पहचान
+Idle	अभी कुछ नहीं
+If Windows asks whether Downweave may use the network, allow it for private networks.	Windows पूछे कि Downweave नेटवर्क इस्तेमाल करे या नहीं, तो निजी (private) नेटवर्क के लिए अनुमति दें।
+If it asks for an address: {}	अगर वह पता पूछे: {}
+If the file already exists	अगर फ़ाइल पहले से हो
+Ignore files smaller than	इससे छोटी फ़ाइलें छोड़ें
+Images	तस्वीरें
+Import links	लिंक लाएँ
+Import links from a file	फ़ाइल से लिंक लाएँ
+Import links from a file…	फ़ाइल से लिंक लाएँ…
+Import links from file…	फ़ाइल से लिंक लाएँ…
+Import links…	लिंक लाएँ…
+Import…	लाएँ…
+In progress	चल रहे
+In the background, downloads continue and your browser keeps handing over new ones. Quitting stops both until you open Downweave again.	पीछे चलते हुए डाउनलोड जारी रहते हैं और ब्राउज़र नए भेजता रहता है। बंद करने पर दोनों रुक जाते हैं, जब तक आप Downweave फिर न खोलें।
+Info	जानकारी
+Information	जानकारी
+Insert	डालें
+Install Downweave's own copy	Downweave की अपनी कॉपी लगाएँ
+Install ffmpeg	ffmpeg लगाएँ
+Install for me	मेरे लिए लगाएँ
+Install it with the steps below. This turns green within a minute of the extension connecting.	नीचे के चरणों से इसे लगाएँ। एक्सटेंशन जुड़ने के एक मिनट के अंदर यह हरा हो जाता है।
+Install the extension	एक्सटेंशन लगाएँ
+Install yt-dlp	yt-dlp लगाएँ
+Install yt-dlp (one click)	yt-dlp लगाएँ (एक क्लिक)
+Installing ffmpeg… this can take a minute or two.	ffmpeg लगाया जा रहा है… एक-दो मिनट लग सकते हैं।
+Installing yt-dlp…	yt-dlp लगाया जा रहा है…
+Installing {} with the Windows Package Manager… approve any prompt that appears.	Windows Package Manager से {} लगाया जा रहा है… कोई अनुमति माँगे तो दें।
+Interface size	इंटरफ़ेस का आकार
+Into your download folder, in a sub-folder for each kind of file (Video, Music, Archives…). Change both under Settings, General. To find a file later, select it and choose Show in folder.	आपके डाउनलोड फ़ोल्डर में, हर तरह की फ़ाइल के अलग उप-फ़ोल्डर में (वीडियो, संगीत, आर्काइव…)। दोनों को सेटिंग्स, सामान्य में बदलें। बाद में फ़ाइल ढूँढने के लिए उसे चुनकर “फ़ोल्डर में दिखाएँ” चुनें।
+It answers	जवाब दे रहा है
+It can't reach this computer any more until you connect it again	दोबारा जोड़ने तक वह इस कंप्यूटर तक नहीं पहुँच सकेगा
+It has no links, file names or tokens. Copy it into a bug report.	इसमें लिंक, फ़ाइल नाम या टोकन नहीं हैं। इसे अपनी रिपोर्ट में चिपकाएँ।
+It is slower than I expect	यह उम्मीद से धीमा है
+It says the site sent a web page instead of the file	लिखा है कि साइट ने फ़ाइल की जगह वेब पेज भेजा
+Its download moves to {}. Nothing is deleted from disk.	इसका डाउनलोड {} में जाएगा। डिस्क से कुछ नहीं मिटेगा।
+Its {} downloads move to {}. Nothing is deleted from disk.	इसके {} डाउनलोड {} में जाएँगे। डिस्क से कुछ नहीं मिटेगा।
+Itself	खुद से
+Joins separate picture and sound files into one video, without re-encoding.	अलग तस्वीर और आवाज़ की फ़ाइलों को एक वीडियो में जोड़ता है, गुणवत्ता बदले बिना।
+Keep Downweave running?	Downweave को चलता रखें?
+Keep both	दोनों रखें
+Keep both gives the new file a number, like setup (1).exe.	“दोनों रखें” नई फ़ाइल को नंबर देता है, जैसे setup (1).exe।
+Keep downloading	डाउनलोड चलने दें
+Keep running	चलता रखें
+Keep running minimises Downweave, so downloads continue and the browser can still hand it new ones.	“चलता रखें” Downweave को छोटा कर देता है, ताकि डाउनलोड चलते रहें और ब्राउज़र नए भेज सके।
+Keep the computer awake	कंप्यूटर को जागता रखें
+Keep this folder where it is: the browser loads the extension from it, and Downweave updates it when the app updates.	यह फ़ोल्डर यहीं रहने दें: ब्राउज़र एक्सटेंशन इसी से लेता है, और ऐप अपडेट होने पर Downweave इसे भी अपडेट करता है।
+Keep your downloads tidy, check links before downloading, and keep a backup.	डाउनलोड साफ़-सुथरे रखें, डाउनलोड से पहले लिंक जाँचें, और बैकअप रखें।
+Keyboard shortcuts	कीबोर्ड शॉर्टकट
+Language	भाषा
+Last 30 days	पिछले 30 दिन
+Last 7 days	पिछले 7 दिन
+Last connected {} ago	आख़िरी बार {} पहले जुड़ा था
+Last time for this site:	इस साइट के लिए पिछली बार:
+Later	बाद में
+Leave as https://ntfy.sh unless you run your own.	अपना सर्वर न हो तो https://ntfy.sh रहने दें।
+Leave it empty for no limit.	सीमा न चाहिए तो खाली छोड़ें।
+Left	बाकी
+Leftovers of unfinished downloads	अधूरे डाउनलोड के बचे हिस्से
+Let an AI assistant manage downloads	AI सहायक को डाउनलोड सँभालने दें
+Let assistants delete files	सहायक को फ़ाइलें मिटाने दें
+Let your browser hand its downloads to Downweave. Click to set it up.	ब्राउज़र के डाउनलोड Downweave को मिलने दें। सेट करने के लिए क्लिक करें।
+Licence	लाइसेंस
+Light	हल्की
+Limit	सीमा
+Limit during those hours	उन घंटों की सीमा
+Link	लिंक
+Link copied	लिंक कॉपी हुआ
+Link expired	लिंक पुराना हो गया
+Link refreshed — resuming {}	लिंक ताज़ा हुआ — {} जारी है
+Link updated — resuming {}	लिंक बदला गया — {} जारी है
+List	सूची
+List at least one file extension, e.g. iso, img.	कम से कम एक फ़ाइल एक्सटेंशन लिखें, जैसे iso, img।
+Live throughput, last minute	गति, पिछला एक मिनट
+Load settings from a backup. They apply right away; your downloads are kept.	बैकअप से सेटिंग्स लाएँ। तुरंत लागू होती हैं; डाउनलोड बने रहते हैं।
+Local data	इस कंप्यूटर का डेटा
+Location	जगह
+Look again	फिर देखें
+Look for a speed limit at the bottom of the window, and at how many downloads run at once. Some sites limit each visitor; Downweave can't go faster than the site allows.	विंडो के नीचे गति सीमा देखें, और यह भी कि एक साथ कितने डाउनलोड चल रहे हैं। कुछ साइटें हर व्यक्ति की गति सीमित करती हैं; Downweave उससे तेज़ नहीं जा सकता।
+Look for leftovers	बचे हिस्से खोजें
+Look inside	अंदर देखें
+Look inside an online ZIP	ऑनलाइन ZIP के अंदर देखें
+Look inside an online ZIP…	ऑनलाइन ZIP के अंदर देखें…
+Look inside the ZIP…	ZIP के अंदर देखें…
+Look once, right now.	अभी एक बार देखें।
+Looking for the other computer…	दूसरा कंप्यूटर खोजा जा रहा है…
+MIT or Apache-2.0	MIT या Apache-2.0
+Mail server	मेल सर्वर
+Main	मुख्य
+Main Queue	मुख्य कतार
+Main queue	मुख्य कतार
+Many big downloads come with a .torrent, .meta4 or .metalink file. It lists a checksum for every part.	कई बड़े डाउनलोड के साथ .torrent, .meta4 या .metalink फ़ाइल होती है। उसमें हर हिस्से का चेकसम होता है।
+Many links work only for a short time. Choose Refresh link: Downweave opens the page the file came from, and when you click download there again, it goes on with the part it already has.	कई लिंक थोड़ी देर ही चलते हैं। “लिंक ताज़ा करें” चुनें: Downweave वह पेज खोलता है जहाँ से फ़ाइल आई थी, और वहाँ फिर डाउनलोड पर क्लिक करने पर वहीं से जारी रखता है।
+Mark files as downloaded	फ़ाइलों पर “डाउनलोड” का निशान
+Mark files before a program runs	प्रोग्राम चलने से पहले फ़ाइलों पर निशान
+Menu	मेनू
+Messages to “{}” work.	“{}” पर संदेश पहुँचते हैं।
+Midnight	काली
+Minimise to the tray	घड़ी के पास छिपाएँ
+Mirror	मिरर
+Mon	सोम
+Monthly data limit	महीने की डेटा सीमा
+Monthly limit reached	महीने की सीमा पूरी हुई
+Mon–Fri	सोम–शुक्र
+More	और
+More actions	और विकल्प
+More browser options	ब्राउज़र के और विकल्प
+More connection options	कनेक्शन के और विकल्प
+More downloads from the browser are waiting for this window	ब्राउज़र के और डाउनलोड इस विंडो का इंतज़ार कर रहे हैं
+More links to this same file, one per line	इसी फ़ाइल के और लिंक, हर पंक्ति में एक
+More network options	नेटवर्क के और विकल्प
+More retry options	दोबारा कोशिश के और विकल्प
+Most Gotify apps make a sound from 5 up. Failures are sent 2 higher.	ज़्यादातर Gotify ऐप 5 से ऊपर आवाज़ करते हैं। असफलता 2 ज़्यादा पर भेजी जाती है।
+Most downloads finish around {}:00. Schedule big ones for the quiet hours with a queue.	ज़्यादातर डाउनलोड {}:00 के आसपास पूरे होते हैं। बड़े डाउनलोड कतार से शांत घंटों में रखें।
+Most of it differs, so this may simply be another version of the file. Repairing would turn it into the one on the list.	ज़्यादातर हिस्सा अलग है, इसलिए शायद यह फ़ाइल का दूसरा संस्करण है। ठीक करने पर यह सूची वाली फ़ाइल बन जाएगी।
+Move	ले जाएँ
+Move 1 download to a queue	1 डाउनलोड कतार में ले जाएँ
+Move down in queue	कतार में नीचे ले जाएँ
+Move through the list	सूची में ऊपर-नीचे जाएँ
+Move to Recycle Bin?	रीसायकल बिन में डालें?
+Move to a folder	फ़ोल्डर में ले जाएँ
+Move to bottom of queue	कतार में सबसे नीचे
+Move to folder	फ़ोल्डर में ले जाएँ
+Move to queue	कतार में ले जाएँ
+Move to top of queue	कतार में सबसे ऊपर
+Move up in queue	कतार में ऊपर ले जाएँ
+Move {} downloads to a queue	{} डाउनलोड कतार में ले जाएँ
+Moved to the Recycle Bin	रीसायकल बिन में डाला गया
+Moved {} download{} to {}	{} डाउनलोड{} यहाँ ले जाए गए: {}
+Moving the file… This can take a while when it goes to another drive.	फ़ाइल ले जाई जा रही है… दूसरी ड्राइव पर जाने में समय लग सकता है।
+Moving…	ले जाया जा रहा है…
+Music	संगीत
+My other computers	मेरे दूसरे कंप्यूटर
+Name	नाम
+Name of this computer	इस कंप्यूटर का नाम
+Network	नेटवर्क
+Network links	नेटवर्क
+New category	नई श्रेणी
+New code	नया कोड
+New download	नया डाउनलोड
+New downloads	नए डाउनलोड
+New queue	नई कतार
+New queue…	नई कतार…
+New-download window	नए डाउनलोड की विंडो
+No	नहीं
+No .xpi on the release page? Load it for this session instead. Open this page in Firefox:	रिलीज़ पेज पर .xpi नहीं है? इस बार के लिए ऐसे लोड करें। Firefox में यह पेज खोलें:
+No answer	जवाब नहीं
+No answer in time	समय पर जवाब नहीं आया
+No computer that shows a code was found on this network. Type its address instead, which is shown under the code.	इस नेटवर्क पर कोड दिखाने वाला कंप्यूटर नहीं मिला। कोड के नीचे दिखने वाला पता लिखें।
+No connection	कनेक्शन नहीं
+No data is arriving	डेटा नहीं आ रहा
+No data yet	अभी डेटा नहीं
+No downloads match “{}”	“{}” से मेल खाता कोई डाउनलोड नहीं
+No downloads yet	अभी कोई डाउनलोड नहीं
+No duplicates found.	एक जैसी फ़ाइलें नहीं मिलीं।
+No file has that in its name.	किसी फ़ाइल के नाम में यह नहीं है।
+No limit	कोई सीमा नहीं
+No links match the filter.	कोई लिंक मेल नहीं खाता।
+No matches	कुछ नहीं मिला
+No messages yet.	अभी कोई संदेश नहीं।
+No network adapters were found.	कोई नेटवर्क अडैप्टर नहीं मिला।
+No network is switched on: downloads use your default connection.	कोई नेटवर्क चालू नहीं: डाउनलोड आपका सामान्य कनेक्शन इस्तेमाल करते हैं।
+No own limit	अपनी कोई सीमा नहीं
+No resume support	रोक नहीं सकते
+No setting matches that.	कोई सेटिंग मेल नहीं खाती।
+No source page is known, so the original link is opened instead.	मूल पेज पता नहीं है, इसलिए असली लिंक खोला जाएगा।
+No, the site doesn't allow continuing	नहीं, साइट बीच से जारी नहीं रखने देती
+Nobody used the link for half an hour, so it was closed.	आधे घंटे तक किसी ने लिंक इस्तेमाल नहीं किया, इसलिए वह बंद हो गया।
+None	कोई नहीं
+None of the running downloads gets an answer. Nothing is lost: they continue by themselves as soon as the connection is back.	चल रहे किसी डाउनलोड को जवाब नहीं मिल रहा। कुछ खोया नहीं है: कनेक्शन लौटते ही वे अपने आप जारी हो जाएँगे।
+Not enough space, {} free	जगह कम है, {} खाली
+Not enough space: {} free, {} needed	जगह कम है: {} खाली, {} चाहिए
+Not found	नहीं मिला
+Not joined	जुड़ी नहीं
+Not known yet	अभी पता नहीं
+Not now	अभी नहीं
+Not running	रुके हुए
+Not saved	सहेजा नहीं गया
+Not secure	सुरक्षित नहीं
+Not told about this queue.	इस कतार के बारे में नहीं बताया जाता।
+Nothing downloadable was found there.	वहाँ डाउनलोड करने लायक कुछ नहीं मिला।
+Nothing downloaded yet	अभी कुछ डाउनलोड नहीं हुआ
+Nothing downloading	कुछ डाउनलोड नहीं हो रहा
+Nothing finished yet	अभी कुछ पूरा नहीं हुआ
+Nothing has been downloaded yet, so the new link starts from the beginning.	अभी कुछ डाउनलोड नहीं हुआ, इसलिए नया लिंक शुरू से चलेगा।
+Nothing has failed	कुछ असफल नहीं हुआ
+Nothing here	यहाँ कुछ नहीं है
+Nothing here yet	यहाँ अभी कुछ नहीं
+Nothing in {} yet	{} में अभी कुछ नहीं
+Nothing is downloading	कुछ डाउनलोड नहीं हो रहा
+Nothing is downloading right now.	अभी कुछ डाउनलोड नहीं हो रहा।
+Nothing is downloading, so there is nothing to pause	कुछ डाउनलोड नहीं हो रहा, इसलिए रोकने को कुछ नहीं है
+Nothing is downloading.	कुछ डाउनलोड नहीं हो रहा।
+Nothing is wrong on your side. Try again in a while.	आपकी तरफ़ से कुछ ग़लत नहीं है। थोड़ी देर बाद आज़माएँ।
+Nothing left over.	कुछ बचा नहीं है।
+Nothing matches.	कुछ मेल नहीं खाता।
+Nothing usable at {}. Choose the program file, or its folder.	{} पर कुछ काम का नहीं। प्रोग्राम फ़ाइल या उसका फ़ोल्डर चुनें।
+Nothing yet	अभी कुछ नहीं
+Notifications	सूचनाएँ
+Numbered series of files…	नंबर वाली फ़ाइलों की शृंखला…
+Ocean	समुद्री
+Off: an assistant can remove a download from the list but never delete its file.	बंद: सहायक सूची से डाउनलोड हटा सकता है, पर फ़ाइल कभी नहीं मिटा सकता।
+Offer it again	फिर से उपलब्ध करें
+Offer to download file links you copy anywhere.	कहीं भी कॉपी किए फ़ाइल लिंक को डाउनलोड करने का प्रस्ताव दें।
+On the other computer, open Downweave and choose File › Carry on a download from another computer. It goes on where this one stopped.	दूसरे कंप्यूटर पर Downweave खोलें और फ़ाइल › दूसरे कंप्यूटर का डाउनलोड जारी रखें चुनें। यह वहीं से आगे बढ़ेगा जहाँ यहाँ रुका था।
+On this computer	इस कंप्यूटर पर
+One line per download. Off shows the kind of file and the site under each name. Right-click the list's header to pick columns.	हर डाउनलोड एक पंक्ति में। बंद होने पर नाम के नीचे फ़ाइल का प्रकार और साइट दिखती है। कॉलम चुनने के लिए सूची के शीर्षक पर राइट-क्लिक करें।
+One link per line	हर पंक्ति में एक लिंक
+One network is switched on, so downloads go through it only. Switch on another to combine them.	एक नेटवर्क चालू है, इसलिए डाउनलोड सिर्फ़ उसी से आते हैं। जोड़ने के लिए दूसरा चालू करें।
+One or more addresses, separated by commas.	एक या ज़्यादा पते, कॉमा से अलग।
+Only files can be sent, not folders.	सिर्फ़ फ़ाइलें भेजी जा सकती हैं, फ़ोल्डर नहीं।
+Only for	सिर्फ़ इनके लिए
+Only for protected topics. Empty otherwise.	सिर्फ़ सुरक्षित विषयों के लिए। नहीं तो खाली।
+Only if your office or provider told you to use one. Leave it empty otherwise. Starts with http://, https:// or socks5://.	तभी जब दफ़्तर या इंटरनेट कंपनी ने कहा हो। नहीं तो खाली छोड़ें। http://, https:// या socks5:// से शुरू होता है।
+Only the whole ZIP can be downloaded for this one.	इसके लिए पूरा ZIP ही डाउनलोड करना होगा।
+Only this computer can reach it.	सिर्फ़ यही कंप्यूटर इस तक पहुँच सकता है।
+Only web links can be fetched for another computer.	दूसरे कंप्यूटर के लिए सिर्फ़ वेब लिंक लाए जा सकते हैं।
+Open	खोलें
+Open Settings, then Browser, pick your browser and follow the steps. It takes about a minute. The dot at the bottom of the window turns green when it works.	सेटिंग्स में ब्राउज़र खोलें, अपना ब्राउज़र चुनें और चरण पूरे करें। लगभग एक मिनट लगता है। चलने पर विंडो के नीचे की बिंदी हरी हो जाती है।
+Open a finished file, or the progress window	पूरी हुई फ़ाइल या प्रगति विंडो खोलें
+Open about:addons, choose Downweave, and on the Permissions tab allow access to all websites. The extension needs it to hand downloads over.	about:addons खोलें, Downweave चुनें, और Permissions टैब में सभी वेबसाइटों की अनुमति दें। डाउनलोड भेजने के लिए एक्सटेंशन को यह चाहिए।
+Open data folder	डेटा फ़ोल्डर खोलें
+Open download folder	डाउनलोड फ़ोल्डर खोलें
+Open download page	डाउनलोड पेज खोलें
+Open existing	मौजूदा खोलें
+Open file	फ़ाइल खोलें
+Open folder	फ़ोल्डर खोलें
+Open in browser	ब्राउज़र में खोलें
+Open in torrent app	टोरेंट ऐप में खोलें
+Open page & wait for link	पेज खोलें और लिंक का इंतज़ार करें
+Open properties	गुण खोलें
+Open release page	रिलीज़ पेज खोलें
+Open the download already in your list instead	सूची में पहले से मौजूद डाउनलोड खोलें
+Open the download folder	डाउनलोड फ़ोल्डर खोलें
+Open the extensions page in the browser:	ब्राउज़र में एक्सटेंशन पेज खोलें:
+Open the history	इतिहास खोलें
+Open the page in your browser, sign in if asked, and start the download from there. Or refresh the link.	पेज को ब्राउज़र में खोलें, माँगे तो साइन इन करें और वहाँ से डाउनलोड शुरू करें। या लिंक ताज़ा करें।
+Open the statistics	आँकड़े खोलें
+Open this window on both computers, in the same network. One shows a code, you type it on the other. This is needed only once.	यह विंडो एक ही नेटवर्क के दोनों कंप्यूटरों पर खोलें। एक पर कोड दिखेगा, उसे दूसरे पर लिखें। यह सिर्फ़ एक बार करना है।
+Open when finished	पूरा होने पर खोलें
+Opens Downweave minimised when you sign in, so browser downloads always reach it. Applies right away.	साइन इन करते ही Downweave छोटा होकर खुलता है, ताकि ब्राउज़र के डाउनलोड हमेशा पहुँचें। तुरंत लागू।
+Opens the release page: what is new, and the installer	रिलीज़ पेज खोलता है: नया क्या है, और इंस्टॉलर
+Optional. A free helper that finds the video on a web page.	ज़रूरी नहीं। एक मुफ़्त सहायक जो वेब पेज पर वीडियो खोजता है।
+Optional. Without one, only the browser extension's requests (add a download, show Downweave) are accepted; the command line uses its own key. When set, the extension must use the same token.	ज़रूरी नहीं। इसके बिना सिर्फ़ ब्राउज़र एक्सटेंशन के अनुरोध (डाउनलोड जोड़ना, Downweave दिखाना) माने जाते हैं; कमांड लाइन की अपनी कुंजी है। डालने पर एक्सटेंशन में भी यही टोकन होना चाहिए।
+Or paste a new link	या नया लिंक चिपकाएँ
+Other	अन्य
+Other computers can't reach this one: {}	दूसरे कंप्यूटर इस तक नहीं पहुँच सकते: {}
+Other links	दूसरे लिंक
+Other links belong to one file. Add these links one at a time, or clear Other links.	दूसरे लिंक एक ही फ़ाइल के होते हैं। ये लिंक एक-एक करके जोड़ें, या “दूसरे लिंक” खाली करें।
+Other sites	दूसरी साइटें
+Other ways…	और तरीक़े…
+Overall limit: {}	कुल सीमा: {}
+Overview	एक नज़र में
+Packed. You can take the drive with you once Windows says it is safe to remove.	पैक हो गया। Windows जब कहे कि ड्राइव निकालना सुरक्षित है, तब उसे साथ ले जाएँ।
+Page	पेज
+Page address	पेज का पता
+Pair the computers again.	कंप्यूटरों को फिर से जोड़ें।
+Part size	हिस्से का आकार
+Partial data is never deleted silently. If the server's file changes, Downweave stops and asks: resume anyway, refresh the link, or start over.	अधूरा डेटा चुपचाप कभी नहीं मिटता। सर्वर पर फ़ाइल बदल जाए तो Downweave रुककर पूछता है: फिर भी जारी रखें, लिंक ताज़ा करें, या फिर से शुरू करें।
+Password	पासवर्ड
+Paste a link to begin.	शुरू करने के लिए लिंक चिपकाएँ।
+Paste links	लिंक चिपकाएँ
+Paste links to see which still work, how big they are and whether they can be resumed, before downloading anything.	लिंक चिपकाकर देखें कि कौन से चलते हैं, फ़ाइलें कितनी बड़ी हैं और बीच से जारी हो सकती हैं या नहीं, डाउनलोड करने से पहले।
+Paste one or more links, one per line.⏎Tip: photo[001-120].jpg adds a numbered series.	एक या ज़्यादा लिंक चिपकाएँ, हर पंक्ति में एक।⏎सुझाव: photo[001-120].jpg से नंबर वाली शृंखला जुड़ती है।
+Paste the link of one file, then put the number that changes in brackets, from the first to the last: photo[001-120].jpg stands for 120 files.	एक फ़ाइल का लिंक चिपकाएँ, फिर बदलने वाले नंबर को पहले से आख़िरी तक कोष्ठक में लिखें: photo[001-120].jpg यानी 120 फ़ाइलें।
+Pause	रोकें
+Pause all	सब रोकें
+Pause all downloads	सभी डाउनलोड रोकें
+Pause at	रोकें
+Pause every download of {}	{} के सभी डाउनलोड रोकें
+Pause everything	सब कुछ रोकें
+Pause everything for {}	सब कुछ {} के लिए रोकें
+Pause for a while	कुछ देर के लिए रोकें
+Pause or resume the selection	चुने हुए को रोकें या जारी रखें
+Pause selected (Space)	चुने हुए रोकें (Space)
+Pause the download to rename or move it. Files on disk are moved with it.	नाम या जगह बदलने के लिए डाउनलोड रोकें। डिस्क की फ़ाइलें भी साथ जाएँगी।
+Paused	रोका हुआ
+Paused downloads of the queue start	कतार के रुके डाउनलोड शुरू होते हैं
+Paused until {}. The downloads then continue by themselves.	{} रुका रहेगा। फिर डाउनलोड अपने आप जारी होंगे।
+Paused {}, resume now	{} रुका है, अभी जारी करें
+Paused. This site doesn't allow continuing, so it will start from the beginning.	रोक दिया गया। यह साइट बीच से जारी नहीं रखने देती, इसलिए यह शुरू से चलेगा।
+Pausing keeps the progress, and it downloads over several connections at once.	रोकने पर प्रगति बनी रहती है, और एक साथ कई कनेक्शन से डाउनलोड होता है।
+Pausing keeps the progress, and it downloads over several connections.	रोकने पर प्रगति बनी रहती है, और कई कनेक्शन से डाउनलोड होता है।
+Peak speed	सबसे तेज़ गति
+Permanent install: open the Downweave release page and click downweave-firefox.xpi. Firefox asks whether to add Downweave; click Add.	स्थायी इंस्टॉल: Downweave का रिलीज़ पेज खोलें और downweave-firefox.xpi पर क्लिक करें। Firefox पूछे तो “Add” पर क्लिक करें।
+Phone and email notifications	फ़ोन और ईमेल पर सूचनाएँ
+Pick a folder that exists, so finished files have a place.	ऐसा फ़ोल्डर चुनें जो मौजूद हो, ताकि पूरी फ़ाइलों को जगह मिले।
+Pick the program on your computer	अपने कंप्यूटर पर प्रोग्राम चुनें
+Play now	अभी चलाएँ
+Play the system sound when a download finishes while Downweave is in the background.	Downweave पीछे हो और डाउनलोड पूरा हो, तो आवाज़ बजाएँ।
+Play while it downloads	डाउनलोड होते-होते चलाएँ
+Playing “{}” while it downloads	“{}” डाउनलोड होते-होते चल रही है
+Point the phone's camera at the code and open the link. The phone has to be in the same Wi-Fi.	फ़ोन का कैमरा कोड पर रखें और लिंक खोलें। फ़ोन उसी Wi-Fi में होना चाहिए।
+Port	पोर्ट
+Preparing…	तैयारी हो रही है…
+Priority	प्राथमिकता
+Privacy	निजता
+Privacy & data	निजता और डेटा
+Program	प्रोग्राम
+Programs	प्रोग्राम
+Progress	प्रगति
+Progress is saved every 3 seconds next to each file (.vxpart / .vxmeta), so a crash or power cut loses at most a few seconds of work.	प्रगति हर 3 सेकंड में फ़ाइल के पास सहेजी जाती है (.vxpart / .vxmeta), इसलिए क्रैश या बिजली जाने पर बस कुछ सेकंड का काम खोता है।
+Progress window	प्रगति विंडो
+Properties	गुण
+Properties (F2)	गुण (F2)
+Properties saved	गुण सहेजे गए
+Properties…	गुण…
+Proxy	प्रॉक्सी
+Put everything under “{}” back to how it was after installing. Your categories, queues and download folder are kept.	“{}” की हर सेटिंग वैसी कर दें जैसी इंस्टॉल के बाद थी। श्रेणियाँ, कतारें और डाउनलोड फ़ोल्डर बने रहेंगे।
+QR code with the address	पते वाला QR कोड
+Queue	कतार
+Queue finished	कतार पूरी हुई
+Queue limit: {}	कतार की सीमा: {}
+Queue order	कतार का क्रम
+Queue “Quiet hours” created. Add downloads to it from the Add window.	“शांत घंटे” कतार बन गई। जोड़ने वाली विंडो से उसमें डाउनलोड डालें।
+Queued	कतार में
+Queues	कतारें
+Queues & schedule	कतार और समय
+Queues & schedule…	कतार और समय…
+Quick retries	तुरंत कोशिशें
+Quiet hours	शांत घंटे
+Quit	बंद करें
+Quit Downweave	Downweave बंद करें
+Reading its table of contents…	इसकी सूची पढ़ी जा रही है…
+Reading pages… this can take a moment.	पेज पढ़े जा रहे हैं… थोड़ा समय लग सकता है।
+Reading the file…	फ़ाइल पढ़ी जा रही है…
+Reads the page's HTML, one page at a time, and follows the site's robots.txt. At most 100 pages are read.	पेज का HTML एक-एक करके पढ़ता है और साइट की robots.txt मानता है। ज़्यादा से ज़्यादा 100 पेज।
+Ready-made	तैयार श्रेणियाँ
+Really delete them all?	सच में सब मिटाएँ?
+Receiving data…	डेटा आ रहा है…
+Recent folders	हाल के फ़ोल्डर
+Recent messages	हाल के संदेश
+Recently finished	हाल में पूरे हुए
+Recommended. Browser downloads reach Downweave only while it runs. It starts minimised.	सुझाव: चालू रखें। ब्राउज़र के डाउनलोड तभी आते हैं जब Downweave चल रहा हो। यह छोटा होकर शुरू होता है।
+Reconnect	फिर जोड़ें
+Reconnect after silence	चुप्पी के बाद फिर जुड़ें
+Reconnecting…	फिर से जुड़ रहा है…
+Refresh download link	डाउनलोड लिंक ताज़ा करें
+Refresh link	लिंक ताज़ा करें
+Refresh link…	लिंक ताज़ा करें…
+Refreshing expired links	पुराने लिंक ताज़ा करना
+Remember my choice	मेरा चुनाव याद रखें
+Reminds you the next time Downweave starts	Downweave अगली बार खुलने पर याद दिलाएगा
+Remove	हटाएँ
+Remove .{}	.{} हटाएँ
+Remove and delete files	हटाएँ और फ़ाइलें मिटाएँ
+Remove and delete the files	हटाएँ और फ़ाइलें भी मिटाएँ
+Remove download?	डाउनलोड हटाएँ?
+Remove from history	इतिहास से हटाएँ
+Remove from list	सूची से हटाएँ
+Remove from the list	सूची से हटाएँ
+Remove it here	यहाँ से हटाएँ
+Remove selected (Delete; Shift+Delete also deletes files)	चुने हुए हटाएँ (Delete; Shift+Delete फ़ाइलें भी मिटाता है)
+Remove step	चरण हटाएँ
+Remove the global limit	कुल सीमा हटाएँ
+Remove this header	यह हेडर हटाएँ
+Remove this limit	यह सीमा हटाएँ
+Remove {} downloads?	{} डाउनलोड हटाएँ?
+Removes the download and its unfinished file from this computer	इस कंप्यूटर से डाउनलोड और उसकी अधूरी फ़ाइल हटाता है
+Removing a download keeps its partial data unless you choose to delete it; adding the same link again continues it.	डाउनलोड हटाने पर अधूरा डेटा रहता है, जब तक आप उसे मिटाना न चुनें; वही लिंक फिर जोड़ने पर वहीं से जारी होता है।
+Removing an unfinished download keeps its partial data in case you add it again. Partial files that no download in the list owns can be cleared here.	अधूरा डाउनलोड हटाने पर उसका डेटा रहता है, ताकि फिर जोड़ने पर काम आए। जो हिस्से सूची के किसी डाउनलोड के नहीं हैं, उन्हें यहाँ हटा सकते हैं।
+Rename	नाम बदलें
+Renew	नया बनाएँ
+Renewing link…	लिंक नया हो रहा है…
+Repair ({})	ठीक करें ({})
+Repaired: 1 part fetched again.	ठीक हो गई: 1 हिस्सा फिर से लाया गया।
+Repaired: {} parts fetched again.	ठीक हो गई: {} हिस्से फिर से लाए गए।
+Replace	बदल दें
+Replace it	इसे बदल दें
+Report for a bug or question	समस्या या सवाल के लिए रिपोर्ट
+Reset this page	यह पेज रीसेट करें
+Restore settings	सेटिंग्स वापस लाएँ
+Restore settings…	सेटिंग्स वापस लाएँ…
+Restore…	वापस लाएँ…
+Resumable	रोक सकते हैं
+Resume	जारी रखें
+Resume all	सब जारी रखें
+Resume anyway	फिर भी जारी रखें
+Resume every paused or failed download	सभी रुके या असफल डाउनलोड जारी रखें
+Resume goes on with the part you have. Start over throws that part away and downloads the whole file again; use it when a finished file turns out to be damaged.	“जारी रखें” आपके पास मौजूद हिस्से से आगे बढ़ता है। “फिर से शुरू करें” उसे हटाकर पूरी फ़ाइल दोबारा लाता है; इसे तब चुनें जब पूरी हुई फ़ाइल ख़राब निकले।
+Resume on start	खुलने पर जारी रखें
+Resume selected (Space)	चुने हुए जारी रखें (Space)
+Resume the paused and failed downloads of {}	{} के रुके और असफल डाउनलोड जारी रखें
+Retry	फिर आज़माएँ
+Retry all	सब फिर आज़माएँ
+Retry failed downloads	असफल डाउनलोड फिर आज़माएँ
+Retry in {}	{} में फिर कोशिश
+Retry now	अभी आज़माएँ
+Retry the {} that may work now	जो {} अब चल सकते हैं, उन्हें फिर आज़माएँ
+Retry {} failed	{} असफल फिर से आज़माएँ
+Right-click a download and choose Share to let the other computer help with it, or to send it a finished file.	डाउनलोड पर राइट-क्लिक करके शेयर चुनें: दूसरा कंप्यूटर उसमें मदद कर सकता है, या उसे पूरी फ़ाइल भेज सकते हैं।
+Rose	गुलाबी
+Run a program	प्रोग्राम चलाएँ
+Run earlier	पहले चलाएँ
+Run program	प्रोग्राम चलाएँ
+Running at full speed	पूरी गति से चल रहा है
+Runs until everything is done	सब पूरा होने तक चलता है
+Runs yt-dlp -U. Do this when a site that used to work stops working.	yt-dlp -U चलाता है। जो साइट पहले चलती थी वह बंद हो जाए तो यह करें।
+STARTTLS usually uses port 587, SSL/TLS port 465.	STARTTLS आम तौर पर पोर्ट 587, SSL/TLS पोर्ट 465 इस्तेमाल करता है।
+Sat	शनि
+Save	सहेजें
+Save a backup…	बैकअप सहेजें…
+Save as	इस नाम से
+Save downloads to	डाउनलोड यहाँ सहेजें
+Save every setting, queue and category to a file, e.g. for another computer.	हर सेटिंग, कतार और श्रेणी फ़ाइल में सहेजें, जैसे दूसरे कंप्यूटर के लिए।
+Save it anyway	फिर भी सहेजें
+Save the links of all downloads to a text file.	सभी डाउनलोड के लिंक टेक्स्ट फ़ाइल में सहेजें।
+Save the page	पेज सहेजें
+Save to	यहाँ सहेजें
+Save with another name	दूसरे नाम से सहेजें
+Saved to	यहाँ सहेजा
+Saved when you leave the field	बॉक्स छोड़ने पर सहेजा जाएगा
+Saved {}	{} सहेजा गया
+Saves the web page itself	वेब पेज को ही सहेजता है
+Scales everything, dialogs and small windows too. Ctrl + and Ctrl − also work.	सब कुछ छोटा-बड़ा करता है, छोटी विंडो भी। Ctrl + और Ctrl − भी चलते हैं।
+Scan	जाँच
+Scan download folders	डाउनलोड फ़ोल्डर जाँचें
+Scan for malware	वायरस की जाँच करें
+Scan with Microsoft Defender	Microsoft Defender से स्कैन करें
+Scanning…	खोज हो रही है…
+Schedule	समय
+Scheduled	समय तय है
+Scheduled limit {}	तय सीमा {}
+Search (Ctrl+K)	खोजें (Ctrl+K)
+Search downloads	डाउनलोड खोजें
+Search history	इतिहास खोजें
+Search names and links (Ctrl+F). Ctrl+K finds any page, setting or action.	नाम और लिंक खोजें (Ctrl+F)। Ctrl+K से कोई भी पेज, सेटिंग या काम मिलता है।
+Search settings…	सेटिंग्स खोजें…
+Search the list	सूची में खोजें
+Security	सुरक्षा
+Security checks off	सुरक्षा जाँच बंद है
+See all	सब देखें
+See the files in this ZIP and take only the ones you need	इस ZIP की फ़ाइलें देखें और सिर्फ़ ज़रूरत वाली लें
+See which files a ZIP on a website holds and take only the ones you need, without downloading all of it.	देखें कि वेबसाइट के ZIP में कौन-सी फ़ाइलें हैं और पूरा डाउनलोड किए बिना सिर्फ़ ज़रूरत वाली लें।
+Select a range	एक साथ कई चुनें
+Select all shown	दिख रही सब चुनें
+Select every download in view	दिख रहे सभी डाउनलोड चुनें
+Select {}	{} चुनें
+Send files to a phone…	फ़ोन पर फ़ाइलें भेजें…
+Send here	यहाँ भेजें
+Send messages to Gotify, ntfy or email when downloads finish or fail, a queue runs out or everything is done, also while the window is closed. Add one per person, device or team; each picks its own events and queues.	डाउनलोड पूरा या असफल होने, कतार ख़त्म होने या सब पूरा होने पर Gotify, ntfy या ईमेल पर संदेश भेजें, विंडो बंद हो तब भी। हर व्यक्ति, डिवाइस या टीम के लिए एक जोड़ें; हर एक अपनी घटनाएँ और कतारें चुनता है।
+Send test	जाँच संदेश भेजें
+Send to phone	फ़ोन पर भेजें
+Send to phone…	फ़ोन पर भेजें…
+Send to “{}”	“{}” को भेजें
+Send {} files to phone…	{} फ़ाइलें फ़ोन पर भेजें…
+Sending to “{}”	“{}” को भेजी जा रही है
+Sending…	भेजा जा रहा है…
+Sends a message to a phone or mailbox when something in this queue finishes or fails.	इस कतार में कुछ पूरा या असफल होने पर फ़ोन या मेल पर संदेश भेजता है।
+Sent. Check that it arrived.	भेज दिया। देखें कि पहुँचा या नहीं।
+Separate them with commas or spaces. These files join this category instead of a built-in one, with a folder and a sidebar entry of its own.	कॉमा या ख़ाली जगह से अलग करें। ये फ़ाइलें पहले से बनी श्रेणी की जगह इसमें आएँगी, अपने फ़ोल्डर और साइडबार की जगह के साथ।
+Server	सर्वर
+Servers often cap connections per visitor. The extra ones back off so they don't slow the others down.	सर्वर अक्सर हर व्यक्ति के कनेक्शन सीमित रखते हैं। अतिरिक्त कनेक्शन हट जाते हैं ताकि बाकी धीमे न हों।
+Set limit	सीमा लगाएँ
+Set up	सेट करें
+Set up another computer…	दूसरा कंप्यूटर जोड़ें…
+Set up browser	ब्राउज़र सेट करें
+Settings	सेटिंग्स
+Settings backed up. Passwords and access keys are left out.	सेटिंग्स का बैकअप बन गया। पासवर्ड और एक्सेस कुंजियाँ इसमें नहीं हैं।
+Settings restored	सेटिंग्स वापस आ गईं
+Settings restored.	सेटिंग्स वापस आ गईं।
+Settings › {}	सेटिंग्स › {}
+Settings, download list and statistics, with automatic backups.	सेटिंग्स, डाउनलोड सूची और आँकड़े, अपने आप बनने वाले बैकअप के साथ।
+Setup checklist	सेटअप की सूची
+Setup guide…	सेटअप गाइड…
+Share	शेयर करें
+Sharing between computers is switched off.	कंप्यूटरों के साथ मिलकर काम करना बंद है।
+Sharing your connection with {} other download	{} और डाउनलोड के साथ इंटरनेट बँट रहा है
+Sharing your connection with {} other downloads	{} और डाउनलोड के साथ इंटरनेट बँट रहा है
+Show	दिखाएँ
+Show Downweave	Downweave दिखाएँ
+Show a code	कोड दिखाएँ
+Show all downloads	सभी डाउनलोड दिखाएँ
+Show details	विवरण दिखाएँ
+Show downloads as cards with a summary of speed, progress and disk space above them, instead of the list.	डाउनलोड को सूची की जगह कार्ड में दिखाएँ, ऊपर गति, प्रगति और डिस्क की जगह के साथ।
+Show failed downloads	असफल डाउनलोड दिखाएँ
+Show folder	फ़ोल्डर दिखाएँ
+Show in folder	फ़ोल्डर में दिखाएँ
+Show in folder when finished	पूरा होने पर फ़ोल्डर में दिखाएँ
+Show in the list	सूची में दिखाएँ
+Show it	दिखाएँ
+Show running downloads	चल रहे डाउनलोड दिखाएँ
+Show the downloads that failed	असफल डाउनलोड दिखाएँ
+Show the file in its folder and cancel this download	फ़ाइल को उसके फ़ोल्डर में दिखाएँ और यह डाउनलोड रद्द करें
+Show the summary	सारांश दिखाएँ
+Show what is downloading	जो डाउनलोड हो रहा है, दिखाएँ
+Show what is paused or waits for its turn	जो रुके हैं या बारी का इंतज़ार कर रहे हैं
+Shut down	कंप्यूटर बंद करें
+Sign in to the site in your browser and start the download from there, or refresh the link.	ब्राउज़र में साइट पर साइन इन करके वहाँ से डाउनलोड शुरू करें, या लिंक ताज़ा करें।
+Sign-in needed	साइन इन ज़रूरी
+Simultaneous downloads	एक साथ डाउनलोड
+Site problem	साइट में दिक़्क़त
+Sites	साइटें
+Sites don't have to prove who they are (Settings › Network, Accept invalid certificates). Switch it off unless you need it.	साइटों को अपनी पहचान साबित नहीं करनी पड़ती (सेटिंग्स › नेटवर्क, अमान्य प्रमाणपत्र मानें)। ज़रूरत न हो तो इसे बंद करें।
+Size	आकार
+Size not known yet	आकार अभी पता नहीं
+Sizes. 1 GB is about a thousand MB, and 1 MB about a thousand KB. An hour of HD video is roughly 1 to 3 GB.	आकार। 1 GB लगभग एक हज़ार MB है, और 1 MB लगभग एक हज़ार KB। एक घंटे का HD वीडियो लगभग 1 से 3 GB होता है।
+Skip	छोड़ें
+Skip it	इसे छोड़ें
+Skip them	इन्हें छोड़ें
+Skip this one	इसे छोड़ें
+Sleep	कंप्यूटर को स्लीप में डालें
+Slower than usual from this server	इस सर्वर से आम तौर से धीमा
+Smallest part	सबसे छोटा हिस्सा
+So it is ready whenever your browser has a download for it.	ताकि ब्राउज़र के डाउनलोड के लिए यह हमेशा तैयार रहे।
+Some connections were interrupted	कुछ कनेक्शन टूट गए
+Some downloads failed	कुछ डाउनलोड असफल रहे
+Someone could be pretending to be this site. Check your computer's date and time, then the link.	कोई इस साइट का रूप ले रहा हो सकता है। कंप्यूटर की तारीख़ और समय जाँचें, फिर लिंक।
+Something with this name is already in the folder	इस नाम की चीज़ फ़ोल्डर में पहले से है
+Sort	छाँटें
+Sort by	क्रम
+Sort by kind and month	प्रकार और महीने से रखें
+Sort into category folders	श्रेणी के फ़ोल्डर में रखें
+Source page	मूल पेज
+Sources and links	स्रोत और नेटवर्क
+Speed	गति
+Speed and data	गति और डेटा
+Speed limit	गति सीमा
+Speed: use more of your connection	गति: अपने इंटरनेट का पूरा फ़ायदा लें
+Spread each file over Wi-Fi, Ethernet, a phone hotspot… at the same time. Each network carries as much as it can; one that drops out is skipped without stopping the download.	हर फ़ाइल को Wi-Fi, ईथरनेट, फ़ोन हॉटस्पॉट… पर एक साथ बाँटें। हर नेटवर्क जितना ला सके लाता है; कोई बंद हो जाए तो डाउनलोड रुके बिना उसे छोड़ दिया जाता है।
+Start Downweave with your computer	कंप्यूटर के साथ Downweave शुरू करें
+Start all	सब शुरू करें
+Start all downloads	सभी डाउनलोड शुरू करें
+Start at	शुरू
+Start now (Enter)	अभी शुरू करें (Enter)
+Start over	फिर से शुरू करें
+Start over or Resume?	फिर से शुरू करें या जारी रखें?
+Start over, or check the checksum you entered in Properties.	फिर से शुरू करें, या गुण में डाला चेकसम जाँचें।
+Start over?	फिर से शुरू करें?
+Start over…	फिर से शुरू करें…
+Start queue	कतार शुरू करें
+Start using Downweave. You can connect the browser later in Settings.	Downweave इस्तेमाल करना शुरू करें। ब्राउज़र बाद में सेटिंग्स से जोड़ सकते हैं।
+Start with a few connections per file and add more while the speed keeps improving, up to the number set in Connections per file. A file with its own connection count is left alone.	हर फ़ाइल कुछ कनेक्शन से शुरू करें और गति बढ़ती रहे तब तक और जोड़ें, “हर फ़ाइल के कनेक्शन” की संख्या तक। जिस फ़ाइल की अपनी संख्या है उसे नहीं छेड़ा जाता।
+Start with your computer	कंप्यूटर के साथ शुरू करें
+Start {} downloads over?	{} डाउनलोड फिर से शुरू करें?
+Started	शुरू हुआ
+Started {}	{} शुरू हुआ
+Started {} download	{} डाउनलोड शुरू हुआ
+Started {} downloads	{} डाउनलोड शुरू हुए
+Statistics	आँकड़े
+Status	स्थिति
+Stays quiet until a newer version is out	अगले नए संस्करण तक चुप रहेगा
+Steps for each finished file	हर पूरी फ़ाइल के चरण
+Steps run in order on each finished file, in the background. A malware scan that finds something stops the steps after it.	चरण हर पूरी फ़ाइल पर क्रम से, पीछे चलते हैं। वायरस मिलने पर आगे के चरण रुक जाते हैं।
+Stop	रुकें
+Stop anyway	फिर भी रोकें
+Stop queue	कतार रोकें
+Stop sending	भेजना रोकें
+Stop waiting	इंतज़ार रोकें
+Stopped	रुका हुआ
+Stored only on this device, never sent anywhere	सिर्फ़ इसी कंप्यूटर पर रहता है, कहीं नहीं भेजा जाता
+Subscribe to it in the ntfy app. Anyone who knows a public topic's name can read it, so pick one that is hard to guess.	ntfy ऐप में इसे सब्सक्राइब करें। सार्वजनिक विषय का नाम जानने वाला हर कोई इसे पढ़ सकता है, इसलिए मुश्किल नाम चुनें।
+Subtitles	सबटाइटल
+Sun	रवि
+Switch off to keep the settings without sending anything.	सेटिंग्स रखते हुए भेजना बंद करने के लिए इसे बंद करें।
+Switch this link off for this download; its connections move to the others	इस डाउनलोड के लिए यह नेटवर्क बंद करें; इसके कनेक्शन बाकी पर चले जाएँगे
+System	सिस्टम जैसी
+System notifications	सिस्टम सूचनाएँ
+System title bar	सिस्टम की टाइटल बार
+Tag	टैग
+Take more files	और फ़ाइलें लें
+Take over browser downloads	ब्राउज़र के डाउनलोड लें
+Tasks	काम
+Teal	हरा-नीला
+Technical details	तकनीकी विवरण
+Tell about	किसके बारे में बताएँ
+Tell me about new versions	नए संस्करण की सूचना दें
+Tell someone about this queue	इस कतार के बारे में किसी को बताएँ
+Test proxy	प्रॉक्सी जाँचें
+Testing…	जाँच हो रही है…
+Text	टेक्स्ट
+Text and spacing	टेक्स्ट और दूरी
+Text files with one link per line	टेक्स्ट फ़ाइल, हर पंक्ति में एक लिंक
+That computer is not paired any more.	वह कंप्यूटर अब जुड़ा नहीं है।
+That computer needs a good copy with the same name, downloaded with Downweave.	उस कंप्यूटर पर इसी नाम की सही फ़ाइल होनी चाहिए, जो Downweave से डाउनलोड हुई हो।
+That is this computer. Type the code on the other one.	यह यही कंप्यूटर है। कोड दूसरे कंप्यूटर पर लिखें।
+That is your choice: Settings, General, Closing the window. While it keeps running, downloads go on and the browser can still hand it new ones.	यह आप तय करते हैं: सेटिंग्स, सामान्य, विंडो बंद करने पर। चलते रहने पर डाउनलोड जारी रहते हैं और ब्राउज़र नए भेज सकता है।
+That isn't a link. A link looks like https://example.com/file.zip	यह लिंक नहीं है। लिंक ऐसा दिखता है: https://example.com/file.zip
+That part of the file doesn't exist.	फ़ाइल का वह हिस्सा मौजूद नहीं है।
+The accent colour of buttons, bars and links.	बटन, पट्टियों और लिंक का रंग।
+The address you open Gotify at, for example https://gotify.example.com.	जिस पते पर आप Gotify खोलते हैं, जैसे https://gotify.example.com।
+The assistant can manage downloads inside Downweave only: new files go below your download folder, and it cannot change settings, run programs or read files.	सहायक सिर्फ़ Downweave के डाउनलोड सँभाल सकता है: नई फ़ाइलें डाउनलोड फ़ोल्डर में जाती हैं, और वह सेटिंग्स नहीं बदल सकता, प्रोग्राम नहीं चला सकता, फ़ाइलें नहीं पढ़ सकता।
+The browser can't reach Downweave	ब्राउज़र Downweave तक नहीं पहुँच पा रहा
+The browser is probably closed. The extension reconnects within a minute of opening it.	ब्राउज़र शायद बंद है। खोलने के एक मिनट के अंदर एक्सटेंशन फिर जुड़ जाता है।
+The checksum list is for another file.	यह चेकसम सूची दूसरी फ़ाइल की है।
+The code doesn't match. Check it and try again.	कोड मेल नहीं खाता। देखकर फिर कोशिश करें।
+The code has 12 letters and digits, like ABCD-EFGH-JKLM.	कोड में 12 अक्षर और अंक होते हैं, जैसे ABCD-EFGH-JKLM।
+The computer will go to sleep	कंप्यूटर स्लीप में चला जाएगा
+The computer will shut down	कंप्यूटर बंद हो जाएगा
+The connection was lost	कनेक्शन टूट गया
+The copied text is not this file's {}	कॉपी किया टेक्स्ट इस फ़ाइल का {} नहीं है
+The copy for {} could not be sent: {}	{} के लिए कॉपी नहीं भेजी जा सकी: {}
+The days the limit starts on.	जिन दिनों सीमा शुरू होती है।
+The disk is full, or the folder can't be used	डिस्क भर गई है, या फ़ोल्डर इस्तेमाल नहीं हो सकता
+The download is paused here meanwhile.	इस बीच यहाँ डाउनलोड रुका रहेगा।
+The download list is backed up automatically; a damaged list is set aside and restored from the backup.	डाउनलोड सूची का बैकअप अपने आप बनता है; ख़राब सूची अलग रखकर बैकअप से वापस लाई जाती है।
+The downloads continue by themselves then, as long as Downweave stays open.	जब तक Downweave खुला है, डाउनलोड तब अपने आप जारी हो जाएँगे।
+The drive has room again: {} continues	ड्राइव में फिर जगह है: {} जारी है
+The drive is full	ड्राइव भर गई है
+The drive isn't connected	ड्राइव जुड़ी नहीं है
+The end is missing: {} of {}.	आखिरी हिस्सा नहीं है: {2} में से {1}।
+The extension folder could not be prepared: {}	एक्सटेंशन का फ़ोल्डर तैयार नहीं हो सका: {}
+The extension is older than the app. Restart the browser, or click reload on Downweave in its extensions page, to update it.	एक्सटेंशन ऐप से पुराना है। अपडेट करने के लिए ब्राउज़र फिर खोलें, या उसके एक्सटेंशन पेज पर Downweave का रीलोड बटन दबाएँ।
+The file arrived incomplete	फ़ाइल अधूरी आई
+The file behind this link is another one: it is smaller than yours.	इस लिंक की फ़ाइल अलग है: वह आपकी फ़ाइल से छोटी है।
+The file couldn't be written	फ़ाइल लिखी नहीं जा सकी
+The file doesn't match its checksum, so it may be damaged	फ़ाइल चेकसम से मेल नहीं खाती, शायद ख़राब है
+The file goes straight over your Wi-Fi, not through the internet. The link ends when you close this window.	फ़ाइल सीधे आपके Wi-Fi से जाती है, इंटरनेट से नहीं। यह विंडो बंद करते ही लिंक खत्म हो जाता है।
+The file is no longer there	फ़ाइल अब वहाँ नहीं है
+The file is no longer there: it was moved or deleted.	फ़ाइल अब वहाँ नहीं है: हटा दी गई या कहीं और ले जाई गई।
+The file is sound: every part is right.	फ़ाइल सही है: हर हिस्सा ठीक है।
+The file isn't on the site	फ़ाइल साइट पर नहीं है
+The file name can't be empty.	फ़ाइल का नाम खाली नहीं हो सकता।
+The file name or folder can't be used on this computer	यह फ़ाइल नाम या फ़ोल्डर इस कंप्यूटर पर नहीं चलता
+The file on the site has a different size now	साइट पर फ़ाइल का आकार अब अलग है
+The file on the site has changed since you started	आपके शुरू करने के बाद साइट पर फ़ाइल बदल गई
+The file on the site is empty	साइट पर फ़ाइल खाली है
+The file was moved or deleted	फ़ाइल कहीं और ले जाई गई या मिटा दी गई
+The file was moved or deleted.	फ़ाइल हटा दी गई या कहीं और ले जाई गई।
+The file was taken off the site	फ़ाइल साइट से हटा दी गई
+The files go to the Recycle Bin, where you can restore them.	फ़ाइलें रीसायकल बिन में जाएँगी, जहाँ से वापस ला सकते हैं।
+The first 200 links; {} more are left out	पहले 200 लिंक; {} और छोड़ दिए गए
+The folder doesn't exist any more	फ़ोल्डर अब मौजूद नहीं है
+The header value “{}” needs a name in front of it.	हेडर मान “{}” के आगे नाम चाहिए।
+The header “{}” needs a value.	हेडर “{}” को मान चाहिए।
+The installation didn't work ({}). You can download it yourself and choose the file.	इंस्टॉल नहीं हो सका ({})। इसे ख़ुद डाउनलोड करके फ़ाइल चुन सकते हैं।
+The language of menus, buttons and messages. Applies right away.	मेनू, बटन और संदेशों की भाषा। तुरंत लागू होती है।
+The last 12 months	पिछले 12 महीने
+The last 6 months	पिछले 6 महीने
+The last settings change was not saved: {}	सेटिंग्स का आख़िरी बदलाव सहेजा नहीं गया: {}
+The link expired? Capture a fresh one and continue where it stopped	लिंक पुराना हो गया? नया लिंक लें और वहीं से जारी रखें
+The link has expired, or the site refuses it	लिंक पुराना हो गया, या साइट मना करती है
+The link has probably run out. Refresh it, and the download continues where it stopped.	लिंक शायद पुराना हो गया है। इसे ताज़ा करें, डाउनलोड वहीं से जारी रहेगा।
+The link isn't complete or has a mistake in it	लिंक अधूरा है या उसमें ग़लती है
+The link leads into the home network, not to the internet.	यह लिंक इंटरनेट का नहीं, घर के नेटवर्क का है।
+The link may be wrong or no longer work. If an empty file is what you expect, save it anyway.	लिंक ग़लत हो सकता है या अब काम नहीं करता। अगर आपको खाली फ़ाइल ही चाहिए, तो फिर भी सहेजें।
+The link was checked and doesn't seem to work: {}	लिंक जाँचा गया और काम करता नहीं लगता: {}
+The minimise button and Keep running hide Downweave in the notification area instead of the taskbar. Click its icon to bring it back.	छोटा करने का बटन और “चलता रखें” Downweave को टास्कबार की जगह घड़ी के पास छिपाते हैं। वापस लाने के लिए उसके चिह्न पर क्लिक करें।
+The monthly data cap of the other computer is used up.	दूसरे कंप्यूटर की महीने की डेटा सीमा पूरी हो गई है।
+The monthly data limit is used up. Downloads continue next month, or when you raise it.	महीने की डेटा सीमा पूरी हो गई। डाउनलोड अगले महीने, या सीमा बढ़ाने पर जारी होंगे।
+The monthly limit is used up, so downloads are paused. They continue next month, or when you raise the limit.	महीने की सीमा पूरी हो गई, इसलिए डाउनलोड रुके हैं। वे अगले महीने, या सीमा बढ़ाने पर जारी होंगे।
+The old file is replaced when the download finishes.	डाउनलोड पूरा होने पर पुरानी फ़ाइल बदल दी जाएगी।
+The other computer doesn't have this file.	दूसरे कंप्यूटर पर यह फ़ाइल नहीं है।
+The other computer doesn't know this one any more. Pair them again.	दूसरा कंप्यूटर अब इसे नहीं पहचानता। दोनों को फिर से जोड़ें।
+The other computer shows no code any more. Make a new one there.	दूसरा कंप्यूटर अब कोड नहीं दिखा रहा। वहाँ नया कोड बनाएँ।
+The packed file is damaged. The drive may have been pulled out too early: pack the download again.	पैक की गई फ़ाइल खराब है। शायद ड्राइव जल्दी निकाल ली गई: डाउनलोड फिर से पैक करें।
+The page a link was on. Some sites only give out a file when you come from their page.	जिस पेज पर लिंक था। कुछ साइटें फ़ाइल तभी देती हैं जब आप उनके पेज से आएँ।
+The pause doubles with every attempt.	हर कोशिश के बाद इंतज़ार दोगुना होता है।
+The proxy answers	प्रॉक्सी जवाब दे रहा है
+The proxy wants a user name and password	प्रॉक्सी को यूज़रनेम और पासवर्ड चाहिए
+The queue is empty.	कतार खाली है।
+The same file on another server. Downweave can use several at once, or switch when one stops working.	वही फ़ाइल दूसरे सर्वर पर। Downweave कई को एक साथ इस्तेमाल कर सकता है, या एक बंद हो तो दूसरे पर जा सकता है।
+The search stopped at its limit; more files may exist	खोज अपनी सीमा पर रुक गई; और फ़ाइलें हो सकती हैं
+The sender address; the username is used when empty.	भेजने वाले का पता; खाली हो तो यूज़रनेम लिया जाता है।
+The server allows {} of {} connections	सर्वर {2} में से {1} कनेक्शन देता है
+The server doesn't support byte ranges: one connection, and pausing restarts from zero.	सर्वर फ़ाइल के हिस्से नहीं देता: एक ही कनेक्शन, और रोकने पर शुरू से चलेगा।
+The server hasn't answered yet	सर्वर ने अभी जवाब नहीं दिया
+The server is connected but silent. If this lasts, reconnecting often helps.	सर्वर जुड़ा है पर चुप है। देर तक ऐसा रहे तो फिर जोड़ने से अक्सर ठीक हो जाता है।
+The server offers an empty file. Save it anyway.	सर्वर खाली फ़ाइल दे रहा है। फिर भी सहेजें।
+The server or your internet stopped answering. What you have is safe and continues by itself.	सर्वर या आपका इंटरनेट जवाब नहीं दे रहा। जो आ चुका है वह सुरक्षित है और अपने आप जारी होगा।
+The server or your network stopped answering. Downweave keeps retrying with growing pauses.	सर्वर या आपका नेटवर्क जवाब नहीं दे रहा। Downweave बढ़ते अंतराल पर कोशिश करता रहेगा।
+The sharpest choices keep picture and sound apart. A free helper, ffmpeg, joins them.	सबसे साफ़ वीडियो में तस्वीर और आवाज़ अलग होती हैं। मुफ़्त सहायक ffmpeg उन्हें जोड़ता है।
+The site couldn't be found	साइट नहीं मिली
+The site didn't answer in time	साइट ने समय पर जवाब नहीं दिया
+The site doesn't let this download continue where it stopped	साइट इस डाउनलोड को बीच से जारी नहीं रखने देती
+The site has a problem of its own	साइट में अपनी ही कोई दिक़्क़त है
+The site is overloaded or down at the moment	साइट पर अभी बहुत भार है या वह बंद है
+The site isn't accepting connections	साइट कनेक्शन नहीं ले रही
+The site keeps sending the download from one address to the next	साइट डाउनलोड को एक पते से दूसरे पते पर भेजती जा रही है
+The site may ask you to sign in on this computer. If the download is refused, use Refresh link.	साइट इस कंप्यूटर पर साइन इन माँग सकती है। डाउनलोड मना हो तो लिंक ताज़ा करें।
+The site may not offer this file in your region	साइट शायद आपके इलाक़े में यह फ़ाइल नहीं देती
+The site probably wants you to sign in or press a button first. Open the page in your browser and start the download there.	साइट शायद चाहती है कि आप पहले साइन इन करें या कोई बटन दबाएँ। पेज को ब्राउज़र में खोलें और वहाँ से डाउनलोड शुरू करें।
+The site refused access to the file	साइट ने फ़ाइल देने से मना किया
+The site says there were too many requests	साइट कहती है कि बहुत ज़्यादा अनुरोध हुए
+The site sent a web page instead of the file	साइट ने फ़ाइल की जगह वेब पेज भेजा
+The site turned the download down (code {})	साइट ने डाउनलोड से मना किया (कोड {})
+The site wants you to sign in first	साइट चाहती है कि आप पहले साइन इन करें
+The site's security certificate isn't valid	साइट का सुरक्षा प्रमाणपत्र मान्य नहीं है
+The size is right, but without a checksum list or a good copy on another computer nothing can tell which part is damaged.	आकार सही है, लेकिन चेकसम सूची या दूसरे कंप्यूटर की सही कॉपी के बिना पता नहीं चल सकता कि कौन-सा हिस्सा खराब है।
+The speed graph appears while downloading.	डाउनलोड होते समय गति का ग्राफ़ दिखता है।
+The speed limit in the status bar applies to all downloads together.	नीचे की पट्टी की गति सीमा सभी डाउनलोड पर एक साथ लागू है।
+The table of contents of this ZIP is damaged. Enter the link it came from, so it can be compared.	इस ZIP की सूची खराब है। जहाँ से यह आया वह लिंक डालें, ताकि मिलान हो सके।
+The theme: light, dark, black or the same as your system.	थीम: हल्की, गहरी, काली या सिस्टम जैसी।
+Theme	थीम
+Then	उसके बाद
+There are no links in that file	उस फ़ाइल में कोई लिंक नहीं है
+There are no links in the dropped file	छोड़ी गई फ़ाइल में कोई लिंक नहीं है
+There is already a category called “{}”.	“{}” नाम की श्रेणी पहले से है।
+There is already a queue called “{}”.	“{}” नाम की कतार पहले से है।
+There is no link on the clipboard	क्लिपबोर्ड पर कोई लिंक नहीं है
+There is nothing to carry yet, or this site can't continue a download. Add the link on the other computer instead.	अभी साथ ले जाने को कुछ नहीं है, या यह साइट डाउनलोड आगे नहीं बढ़ा सकती। दूसरे कंप्यूटर पर लिंक जोड़ें।
+They can fetch part of a download through their own internet and send each other finished files. While this is on, computers you connected can reach Downweave in your home network. Everything between them is encrypted.	वे अपने इंटरनेट से डाउनलोड का कुछ हिस्सा ला सकते हैं और एक-दूसरे को पूरी फ़ाइलें भेज सकते हैं। इसके चालू रहते आपके जोड़े हुए कंप्यूटर घर के नेटवर्क में Downweave तक पहुँच सकते हैं। उनके बीच सब कुछ एन्क्रिप्टेड रहता है।
+They go into a folder named after the ZIP.	ये ZIP के नाम वाले फ़ोल्डर में जाएँगी।
+They match: the file is complete and unchanged	दोनों मेल खाते हैं: फ़ाइल पूरी और सही है
+This change could not be saved. {}	यह बदलाव सहेजा नहीं जा सका। {}
+This code no longer works.	यह कोड अब काम नहीं करता।
+This computer is in no home network. Connect it to the Wi-Fi your phone uses.	यह कंप्यूटर किसी घर के नेटवर्क में नहीं है। इसे उसी Wi-Fi से जोड़ें जिससे फ़ोन जुड़ा है।
+This download is finished: just copy the file.	यह डाउनलोड पूरा हो चुका है: बस फ़ाइल कॉपी करें।
+This download is limited to {}	यह डाउनलोड {} तक सीमित है
+This download's queue shares a speed cap between its downloads.	इस डाउनलोड की कतार अपनी गति सीमा सभी डाउनलोड में बाँटती है।
+This drive can't hold files over 4 GB, because it is formatted as FAT32. Use a drive formatted as exFAT or NTFS.	यह ड्राइव FAT32 में है, इसलिए 4 GB से बड़ी फ़ाइल नहीं रख सकती। exFAT या NTFS वाली ड्राइव इस्तेमाल करें।
+This file goes to the folder {}	यह फ़ाइल इस फ़ोल्डर में जाएगी: {}
+This file is not a ZIP, or its table of contents is damaged.	यह ZIP फ़ाइल नहीं है, या उसकी सूची खराब है।
+This is a program disguised as a document or picture. Be careful.	यह दस्तावेज़ या तस्वीर के रूप में छिपा प्रोग्राम है। सावधान रहें।
+This is a web page	यह वेब पेज है
+This is not a checksum list Downweave can read (.torrent, .meta4 or .metalink).	यह ऐसी चेकसम सूची नहीं है जिसे Downweave पढ़ सके (.torrent, .meta4 या .metalink)।
+This is not a download packed by Downweave, or the file is damaged.	यह Downweave का पैक किया डाउनलोड नहीं है, या फ़ाइल खराब है।
+This is one half of a video, picture or sound. Add the video on the other computer instead.	यह वीडियो का आधा हिस्सा है, चित्र या आवाज़। दूसरे कंप्यूटर पर वीडियो को फिर से जोड़ें।
+This list	यह सूची
+This list only has a checksum for the whole file, not for its parts.	इस सूची में सिर्फ़ पूरी फ़ाइल का चेकसम है, हिस्सों का नहीं।
+This looks like a different file now. Refresh the link, or start over.	यह अब अलग फ़ाइल लगती है। लिंक ताज़ा करें, या फिर से शुरू करें।
+This page only	सिर्फ़ यह पेज
+This queue is empty	यह कतार खाली है
+This server can't resume. Stopping now means starting over from zero later.	यह सर्वर बीच से जारी नहीं रखने देता। अभी रोका तो बाद में शुरू से चलेगा।
+This server only sends the whole file, so Downweave can't look inside. Download the ZIP instead.	यह सर्वर सिर्फ़ पूरी फ़ाइल भेजता है, इसलिए अंदर नहीं देखा जा सकता। पूरा ZIP डाउनलोड करें।
+This server only sends the whole file, so single parts can't be fetched.	यह सर्वर सिर्फ़ पूरी फ़ाइल भेजता है, इसलिए अलग हिस्से नहीं लाए जा सकते।
+This server sends the file in one piece	यह सर्वर फ़ाइल एक ही हिस्से में भेजता है
+This site doesn't let a download continue where it stopped: pausing it means starting from zero.	यह साइट डाउनलोड को बीच से जारी नहीं रखने देती: रोकने पर शुरू से चलेगा।
+This site knew you were signed in. Your sign-in is not packed: if the site refuses there, sign in and use Refresh link.	इस साइट पर आप साइन इन थे। आपका साइन-इन पैक नहीं होता: वहाँ साइट मना करे तो साइन इन करके लिंक ताज़ा करें।
+This torrent is of a newer kind (version 2) that Downweave can't read yet.	यह टोरेंट नए प्रकार (संस्करण 2) का है, जिसे Downweave अभी नहीं पढ़ सकता।
+Three quick choices. You can change them any time in Settings.	तीन छोटे चुनाव। इन्हें कभी भी सेटिंग्स में बदल सकते हैं।
+Thu	गुरु
+Time left	बाकी समय
+To	पाने वाला
+To do: {}	बाकी: {}
+To find the damage, Downweave needs a checksum list, a good copy on a paired computer, or the link the file came from.	खराबी खोजने के लिए चेकसम सूची, जुड़े कंप्यूटर की सही कॉपी, या फ़ाइल का मूल लिंक चाहिए।
+Today	आज
+Today {}	आज {}
+Together they use {}. This one gets {} of it.	सब मिलाकर {} ले रहे हैं। इसे उसमें से {} मिलता है।
+Token	टोकन
+Took	समय लगा
+Tools	टूल
+Top sources	मुख्य स्रोत
+Topic	विषय
+Total downloaded	कुल डाउनलोड
+Try a different word or widen the filters.	कोई और शब्द आज़माएँ या छँटाई ढीली करें।
+Try a fresh link, or start over.	नया लिंक आज़माएँ, या फिर से शुरू करें।
+Try again	फिर कोशिश करें
+Trying again (attempt {} of {}). If it stays silent, Downweave tries later and starts the next download.	फिर कोशिश हो रही है (कोशिश {}, कुल {})। जवाब न मिला तो Downweave बाद में आज़माएगा और अगला डाउनलोड शुरू करेगा।
+Tue	मंगल
+Tuning: {} of {} connections	संतुलन: {2} में से {1} कनेक्शन
+Turn it back on in Settings › General.	इसे सेटिंग्स › सामान्य में फिर चालू करें।
+Turn on	चालू करें
+Turn on Developer mode in the left pane (on a narrow window, open the menu first).	बाईं ओर “Developer mode” चालू करें (विंडो छोटी हो तो पहले मेनू खोलें)।
+Turn on Developer mode in the top-right corner.	ऊपर दाएँ कोने में “Developer mode” चालू करें।
+Turn on “Take over browser downloads” below.	नीचे “ब्राउज़र के डाउनलोड लें” चालू करें।
+Type a code	कोड लिखें
+Type a command, page, setting or download name…	काम, पेज, सेटिंग या डाउनलोड का नाम लिखें…
+Type a number, such as 2	संख्या लिखें, जैसे 2
+Type a time such as 21:30	समय लिखें, जैसे 21:30
+Undo	वापस लें
+Undo my change	मेरा बदलाव वापस लें
+Unknown	पता नहीं
+Unknown size	आकार पता नहीं
+Unlimited	असीमित
+Unnamed file	बिना नाम की फ़ाइल
+Unnamed file from {}	{} की बिना नाम की फ़ाइल
+Unpack	खोलें
+Unpack archives	आर्काइव खोलें
+Update yt-dlp	yt-dlp अपडेट करें
+Updates	अपडेट
+Use automatic	अपने आप चुनें
+Use link	यह लिंक लें
+Use the operating system's title bar and window buttons instead of Downweave's own header. Takes effect the next time Downweave starts.	Downweave के अपने शीर्षक की जगह सिस्टम की टाइटल बार और बटन इस्तेमाल करें। Downweave अगली बार खुलने पर लागू होगा।
+Use this link again	यह नेटवर्क फिर इस्तेमाल करें
+Use this step	यह चरण इस्तेमाल करें
+Use {}	{} चुनें
+Used the next time this download runs	अगली बार यह डाउनलोड चलने पर लागू होगा
+Used up very quickly	बहुत जल्दी ख़त्म होगा
+Username	यूज़रनेम
+Uses Microsoft Defender on Windows, ClamAV elsewhere. The file stays where it is.	Windows पर Microsoft Defender, बाकी पर ClamAV इस्तेमाल करता है। फ़ाइल वहीं रहती है।
+Usually your email address. Empty if the server needs no login.	आम तौर पर आपका ईमेल पता। सर्वर को लॉगिन न चाहिए तो खाली।
+Verified	जाँचा गया
+Verifying	जाँच हो रही है
+Version	संस्करण
+Version {} is available.	संस्करण {} उपलब्ध है।
+Very slow	बहुत धीमा
+Video	वीडियो
+Video & AI	वीडियो और AI
+Video and audio from a page	पेज से वीडियो और ऑडियो
+Video and audio tools	वीडियो और ऑडियो के टूल
+Video pages need yt-dlp	वीडियो पेज के लिए yt-dlp चाहिए
+Video, Music, Archives… each get their own sub-folder.	वीडियो, संगीत, आर्काइव… हर एक का अपना फ़ोल्डर।
+Violet	बैंगनी
+Wait for an answer	जवाब का इंतज़ार
+Waiting	इंतज़ार में
+Waiting for a fresh link: start this download again in your browser and Downweave continues it automatically.	नए लिंक का इंतज़ार: ब्राउज़र में यह डाउनलोड फिर शुरू करें, Downweave अपने आप जारी रखेगा।
+Waiting for its turn: {} downloads run at a time.	अपनी बारी का इंतज़ार: एक बार में {} डाउनलोड चलते हैं।
+Waiting for its turn: “{}” runs {} at a time.	अपनी बारी का इंतज़ार: “{}” एक बार में {} चलाता है।
+Waiting for link	लिंक का इंतज़ार
+Waiting for the browser extension	ब्राउज़र एक्सटेंशन का इंतज़ार
+Waiting for the browser… {}s	ब्राउज़र का इंतज़ार… {}s
+Waiting for the other computer…	दूसरे कंप्यूटर का इंतज़ार…
+Watch clipboard	क्लिपबोर्ड पर नज़र रखें
+Watch or listen while it downloads	डाउनलोड होते-होते देखें या सुनें
+Wed	बुध
+Welcome to Downweave	Downweave में स्वागत है
+What Downweave calls itself. Some sites only answer to a browser's name.	Downweave अपना परिचय इस नाम से देता है। कुछ साइटें सिर्फ़ ब्राउज़र को जवाब देती हैं।
+What Downweave does once every download has finished	सभी डाउनलोड पूरे होने पर Downweave क्या करे
+What is a queue?	कतार क्या है?
+What is already here ({}) is packed into one file. Take it on a USB drive and finish the download on another computer.	जो आ चुका है ({}) वह एक फ़ाइल में पैक होता है। उसे USB ड्राइव में ले जाएँ और दूसरे कंप्यूटर पर डाउनलोड पूरा करें।
+What is there can't be checked, only completed.	जो है उसे जाँचा नहीं जा सकता, सिर्फ़ पूरा किया जा सकता है।
+What the others see.	दूसरों को यही दिखता है।
+What the words mean	शब्दों का मतलब
+What you have is kept. If it is still the same file, choose Resume anyway; otherwise start over.	जो आ चुका है वह सुरक्षित है। अगर फ़ाइल वही है तो “फिर भी जारी रखें” चुनें, नहीं तो फिर से शुरू करें।
+When a download fails	जब डाउनलोड असफल हो
+When a download finishes	डाउनलोड पूरा होने पर
+When a file is done, a small window offers Open and Show in folder, also for files that had no progress window.	फ़ाइल पूरी होने पर छोटी विंडो “खोलें” और “फ़ोल्डर में दिखाएँ” देती है, उन फ़ाइलों के लिए भी जिनकी प्रगति विंडो नहीं थी।
+When a link expires mid-download, choose Refresh link. Downweave opens the page, and the next time you click download there, it attaches the new link to your partial file and continues from where it stopped.	डाउनलोड के बीच लिंक पुराना हो जाए तो “लिंक ताज़ा करें” चुनें। Downweave पेज खोलता है, और वहाँ डाउनलोड पर क्लिक करते ही नया लिंक आपकी अधूरी फ़ाइल से जोड़कर वहीं से जारी रखता है।
+When all downloads finish	जब सभी डाउनलोड पूरे हों
+When all downloads finish: {}	सभी डाउनलोड पूरे होने पर: {}
+When all finish	जब सब पूरे हों
+When done: nothing	पूरा होने पर: कुछ नहीं
+When done: {}	पूरा होने पर: {}
+When nothing arrives for this long, the connection is made again.	इतनी देर कुछ न आए तो कनेक्शन फिर बनाया जाता है।
+When something goes wrong	जब कुछ ग़लत हो
+When the internet or the site has a problem, try again later by itself. 0 turns this off.	इंटरनेट या साइट में दिक़्क़त हो तो बाद में अपने आप फिर कोशिश करें। 0 से यह बंद होता है।
+When you download	आप कब डाउनलोड करते हैं
+Where do my files go?	मेरी फ़ाइलें कहाँ जाती हैं?
+Where new downloads are saved.	नए डाउनलोड यहाँ सहेजे जाते हैं।
+Where this kind of file is saved.	इस तरह की फ़ाइलें यहाँ सहेजी जाती हैं।
+Who or what this is for, e.g. My phone or Team mailbox.	यह किसके लिए है, जैसे मेरा फ़ोन या टीम का मेल।
+Will verify on completion	पूरा होने पर जाँचा जाएगा
+Windows doesn't allow saving in this folder	Windows इस फ़ोल्डर में सहेजने नहीं देता
+Windows that open by themselves	अपने आप खुलने वाली विंडो
+With Gmail and Outlook, use an app password. Stored on this computer only and left out of backups.	Gmail और Outlook में ऐप पासवर्ड इस्तेमाल करें। सिर्फ़ इसी कंप्यूटर पर रहता है और बैकअप में नहीं जाता।
+Without a camera, type this address in its browser:	कैमरा न हो तो फ़ोन के ब्राउज़र में यह पता लिखें:
+Without encryption the password and messages travel in plain text: only for a mail server on your own network.	बिना एन्क्रिप्शन पासवर्ड और संदेश खुले में जाते हैं: सिर्फ़ अपने नेटवर्क के मेल सर्वर के लिए।
+Work out this fingerprint of the file, to compare it with the one on the download page	फ़ाइल की यह पहचान निकालें, ताकि डाउनलोड पेज वाली से मिला सकें
+Work with my other computers	मेरे दूसरे कंप्यूटरों के साथ मिलकर काम करें
+Work with my other computers…	मेरे दूसरे कंप्यूटर…
+Working on yt-dlp…	yt-dlp पर काम चल रहा है…
+Year	साल
+Yes	हाँ
+Yes. Progress is saved every few seconds. When Downweave opens again, unfinished downloads go on from where they stopped, if the site allows it. “Can't be paused” on a download means that site doesn't.	हाँ। प्रगति हर कुछ सेकंड में सहेजी जाती है। Downweave फिर खुलने पर अधूरे डाउनलोड वहीं से चलते हैं, अगर साइट इसकी अनुमति दे। “रोका नहीं जा सकता” का मतलब है कि वह साइट अनुमति नहीं देती।
+Yesterday	कल
+You aren't allowed	आपको अनुमति नहीं है
+You don't have to do anything. Downweave keeps trying and goes on by itself when the internet is back.	आपको कुछ नहीं करना है। Downweave कोशिश करता रहता है और इंटरनेट लौटते ही अपने आप जारी हो जाता है।
+You downloaded “{}” {}, but the file has been moved or deleted.	आपने “{}” {} डाउनलोड किया था, पर फ़ाइल हटा दी गई या कहीं और ले जाई गई है।
+You have the newest version.	आपके पास सबसे नया संस्करण है।
+You have {}.	आपके पास {} है।
+You set a speed limit on this download. It would go faster without it.	आपने इस डाउनलोड पर गति सीमा लगाई है। उसके बिना यह तेज़ चलेगा।
+Your computer doesn't go to sleep while something is downloading. The screen can still switch off.	डाउनलोड के दौरान कंप्यूटर स्लीप में नहीं जाता। स्क्रीन बंद हो सकती है।
+Your data	आपका डेटा
+Your downloads are safe	आपके डाउनलोड सुरक्षित हैं
+Your phone has opened the link	आपके फ़ोन ने लिंक खोल लिया है
+Your quietest hours are {}:00 to {}:00. Put big downloads in a queue that runs then.	आपके सबसे शांत घंटे {}:00 से {}:00 हैं। बड़े डाउनलोड उस समय चलने वाली कतार में रखें।
+about {} to go	लगभग {} और
+added {}	{} जोड़ा गया
+all kinds, or e.g. zip, iso, pdf	सभी तरह की, या जैसे zip, iso, pdf
+all time	अब तक
+and {} more	और {} और
+another one	एक और
+automatic	अपने आप
+average {}	औसत {}
+avg {}	औसत {}
+can resume	बीच से जारी हो सकता है
+capped at {}	सीमा {}
+checking…	जाँच जारी…
+completed	पूरा हुआ
+connecting	जुड़ रहा है
+default	सामान्य
+do nothing	कुछ न करें
+downloading	डाउनलोड हो रहा है
+e.g. Cookie	जैसे Cookie
+e.g. Disk images, Fonts, Ebooks	जैसे डिस्क इमेज, फ़ॉन्ट, ई-बुक
+e.g. Night, Videos, Work	जैसे रात, वीडियो, काम
+each file keeps its own name	हर फ़ाइल का अपना नाम रहेगा
+every day	हर दिन
+failed	असफल
+ffmpeg could not be installed. You can get it from its website.	ffmpeg नहीं लग सका। इसे इसकी वेबसाइट से ले सकते हैं।
+ffmpeg is installed. Restart Downweave if it isn't found yet.	ffmpeg लग गया। न मिले तो Downweave फिर खोलें।
+filled in automatically	अपने आप भरेगा
+found automatically	अपने आप मिल जाता है
+free in {}	{} में खाली
+from a numbered series	नंबर वाली शृंखला से
+https://… the address of the ZIP	https://… ZIP का पता
+https://… the link of the file	https://… फ़ाइल का लिंक
+https://… the page with the video	https://… वीडियो वाला पेज
+in list	सूची में है
+in {}	{} में
+just now	अभी-अभी
+needs a password	पासवर्ड चाहिए
+no days	कोई दिन नहीं
+no limit	कोई सीमा नहीं
+no resume	बीच से जारी नहीं होता
+no schedule	समय तय नहीं
+none	कोई नहीं
+not connected	जुड़ा नहीं है
+not found	नहीं मिला
+not working	काम नहीं कर रहा
+other text is ignored	बाकी टेक्स्ट छोड़ दिया गया
+paused	रोका हुआ
+peak {}	सबसे तेज़ {}
+queued	कतार में
+ready	तैयार
+sent	भेज दी गई
+shut down	बंद करें
+since midnight	आधी रात से
+single connection	एक कनेक्शन
+sleep	स्लीप
+the browser name from Settings	सेटिंग्स वाला ब्राउज़र नाम
+the code the site lists, to check the file is intact	साइट पर दिया कोड, जिससे फ़ाइल सही होने की जाँच होती है
+the one from Settings, or another address	सेटिंग्स वाला, या कोई और पता
+the other computer closed the connection	दूसरे कंप्यूटर ने कनेक्शन बंद कर दिया
+the other computer stopped answering	दूसरे कंप्यूटर ने जवाब देना बंद कर दिया
+the page the link is on, if the site asks for it	जिस पेज पर लिंक है, अगर साइट माँगे
+the page the link was on	जिस पेज पर लिंक था
+unknown size	आकार पता नहीं
+unlimited	असीमित
+until {}	{} तक
+unusual packing	अलग तरह की पैकिंग
+verifying	जाँच हो रही है
+your browser	आपका ब्राउज़र
+your choice	आपकी पसंद
+yt-dlp and ffmpeg	yt-dlp और ffmpeg
+yt-dlp is installed and ready.	yt-dlp लग गया और तैयार है।
+yt-dlp is installed.	yt-dlp लगा हुआ है।
+yt-dlp is up to date.	yt-dlp नया है।
+{} ({})	{} ({})
+{} active	{} चालू
+{} already downloaded will be discarded and everything is fetched again. To keep it, use Resume or Refresh link instead.	डाउनलोड हो चुका {} हटा दिया जाएगा और सब फिर से आएगा। इसे बचाने के लिए “जारी रखें” या “लिंक ताज़ा करें” चुनें।
+{} at a time	एक बार में {}
+{} complete, {} failed	{} पूरे, {} असफल
+{} connection	{} कनेक्शन
+{} connection carrying {}. Nothing is holding this download back.	{} कनेक्शन, {}। इस डाउनलोड को कुछ नहीं रोक रहा।
+{} connections	{} कनेक्शन
+{} connections carrying {}. Nothing is holding this download back.	{} कनेक्शन, {}। इस डाउनलोड को कुछ नहीं रोक रहा।
+{} could be freed	{} खाली हो सकता है
+{} could not be checked.	{} की जाँच नहीं हो सकी।
+{} could not be finished. The rest is done.	{} पूरे नहीं हो सके। बाकी हो गए।
+{} days ago	{} दिन पहले
+{} done	{} पूरे
+{} download	{} डाउनलोड
+{} downloading	{} डाउनलोड हो रहे हैं
+{} downloads	{} डाउनलोड
+{} downloads complete	{} डाउनलोड पूरे हुए
+{} downloads failed	{} डाउनलोड असफल रहे
+{} downloads in progress	{} डाउनलोड चल रहे हैं
+{} downloads removed	{} डाउनलोड हटाए गए
+{} downloads selected	{} डाउनलोड चुने गए
+{} each	हर एक {}
+{} failed	{} असफल
+{} failed, review	{} असफल, देखें
+{} files	{} फ़ाइलें
+{} files in this ZIP ({})	इस ZIP में {} फ़ाइलें ({})
+{} files saved.	{} फ़ाइलें सेव हुईं।
+{} finished	{} पूरे हुए
+{} finished in 24 h	24 घंटे में {} पूरे
+{} free	{} खाली
+{} free on this drive	इस ड्राइव पर {} खाली
+{} h ago	{} घंटे पहले
+{} in {} seconds.	{} {} सेकंड में।
+{} is already downloaded and will be kept.	{} डाउनलोड हो चुका है और बना रहेगा।
+{} left	{} बाकी
+{} left{}	{} बाकी{}
+{} levels deeper	{} स्तर अंदर
+{} link	{} लिंक
+{} links	{} लिंक
+{} links from {}	{2} से {1} लिंक
+{} magnet link: torrents are downloaded by a BitTorrent client, which Downweave does not include. Your default torrent app can take it.	{} मैग्नेट लिंक: टोरेंट BitTorrent ऐप से डाउनलोड होते हैं, जो Downweave में नहीं है। आपका टोरेंट ऐप इसे ले सकता है।
+{} magnet links: torrents are downloaded by a BitTorrent client, which Downweave does not include. Your default torrent app can take them.	{} मैग्नेट लिंक: टोरेंट BitTorrent ऐप से डाउनलोड होते हैं, जो Downweave में नहीं है। आपका टोरेंट ऐप इन्हें ले सकता है।
+{} min ago	{} मिनट पहले
+{} more waiting	{} और इंतज़ार में
+{} of 1 part damaged: {} of {}.	1 में से {1} हिस्सा खराब: {3} में से {2}।
+{} of partial data stays on disk. Add the same link again later to continue it.	{} अधूरा डेटा डिस्क पर रहेगा। जारी रखने के लिए बाद में वही लिंक जोड़ें।
+{} of these links are already in your list.	इनमें से {} लिंक पहले से सूची में हैं।
+{} of {}	{2} में से {1}
+{} of {} come with it; only the rest is downloaded.	{2} में से {1} साथ आया है; सिर्फ़ बाकी डाउनलोड होगा।
+{} of {} done	{2} में से {1} पूरे
+{} of {} downloaded	{2} में से {1} डाउनलोड हुआ
+{} of {} parts damaged: {} of {}.	{2} में से {1} हिस्से खराब: {4} में से {3}।
+{} of {} shown	{2} में से {1} दिख रहे हैं
+{} page(s) were skipped because the site's robots.txt asks crawlers to stay out.	{} पेज छोड़े गए क्योंकि साइट की robots.txt ऐसा कहती है।
+{} parts	{} हिस्से
+{} paused	{} रोके हुए
+{} queued	{} कतार में
+{} queues scheduled	{} कतारों का समय तय है
+{} repaired. For {} the source has something else, so nothing was changed there. Try another link.	{} ठीक हुए। {} के लिए स्रोत पर कुछ और है, इसलिए वहाँ कुछ नहीं बदला। दूसरा लिंक आज़माएँ।
+{} repeated, added once	{} दोहराए गए, एक बार जोड़े गए
+{} segments	{} हिस्से
+{} selected	{} चुने गए
+{} sets of identical files	एक जैसी फ़ाइलों के {} समूह
+{} short for what's left	बाकी के लिए {} कम है
+{} so far	अब तक {}
+{} so far; the site doesn't say how large it is	अब तक {}; साइट नहीं बताती कि फ़ाइल कितनी बड़ी है
+{} this month	इस महीने {}
+{} waiting	{} इंतज़ार में
+{} waiting for its turn	{} अपनी बारी के इंतज़ार में
+{} waiting for their turn	{} अपनी बारी के इंतज़ार में
+{} was installed and found.	{} लग गया और मिल गया।
+{} was installed, but isn't visible to Downweave yet. Restart Downweave, or choose the file.	{} लग गया, पर Downweave को अभी नहीं दिख रहा। Downweave फिर खोलें, या फ़ाइल चुनें।
+{} {} {} {} are filled in. No shell is used.	{} {} {} {} अपने आप भरते हैं।
+{} {} {} {} {} {}. The extension is kept.	{} {} {} {} {} {}। एक्सटेंशन बना रहता है।
+{} – Downweave	{} – Downweave
+{} – Settings › {}	{} – सेटिंग्स › {}
+{}% ({} of {}) is already downloaded and will be kept.	{}% ({3} में से {2}) डाउनलोड हो चुका है और बना रहेगा।
+{}% sent	{}% भेजी गई
+{}% succeed	{}% सफल
+{}% succeeded, all time	{}% सफल, अब तक
+{}. Trying again by itself in {} (attempt {}).	{}। {} में अपने आप फिर कोशिश होगी (कोशिश {})।
+{}. You can still add it.	{}। फिर भी इसे जोड़ सकते हैं।
+{}s ago	{} सेकंड पहले
+·  average {}	औसत {}
+“{}” arrived damaged. Try again.	“{}” खराब पहुँची। फिर कोशिश करें।
+“{}” doesn't answer. Check that it is on, in the same network, and that Downweave runs there with sharing switched on.	“{}” जवाब नहीं दे रहा। देखें कि वह चालू है, इसी नेटवर्क में है, और वहाँ Downweave में साथ काम करना चालू है।
+“{}” helps and gets a copy	“{}” मदद करे और कॉपी भी पाए
+“{}” helps to download	“{}” डाउनलोड में मदद करे
+“{}” is already downloaded	“{}” पहले से डाउनलोड है
+“{}” waits: a download is paused	“{}” रुका है: एक डाउनलोड रोका हुआ है
+“{}” was not found on this network	“{}” इस नेटवर्क पर नहीं मिला
+“{}” was not sent: {}	“{}” नहीं भेजी गई: {}
+“{}” was sent to “{}”	“{}” को “{2}” पर भेज दिया गया
+…and {} more	…और {} और
+…and {} more sets	…और {} समूह

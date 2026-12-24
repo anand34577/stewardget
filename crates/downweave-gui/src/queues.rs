@@ -3,10 +3,11 @@
 
 use downweave_core::notifiers::{Events, Kind, QueueEvents, Target};
 use downweave_core::{CloseAction, DownloadId, MAIN_QUEUE, Queue, QueueId, Schedule};
-use egui::{CornerRadius, Frame, Margin, RichText, Stroke, Ui};
+use egui::{CornerRadius, Frame, Margin, Stroke, Ui};
 
 use crate::app::{DownweaveApp, ListFilter, capitalize, hhmm};
 use crate::icons::Icon;
+use crate::lang::{Hint, RichText, Tip};
 use crate::theme::{self, Palette};
 use crate::widgets::{self, ButtonKind};
 
@@ -27,6 +28,7 @@ pub struct QueueDialog {
     notify: Option<Vec<QueueTarget>>,
     /// The destination whose address and login fields are open.
     open_target: Option<u32>,
+    show_notify: bool,
     error: Option<String>,
     focus: bool,
 }
@@ -42,6 +44,7 @@ impl QueueDialog {
             move_ids: Vec::new(),
             notify: None,
             open_target: None,
+            show_notify: false,
             error: None,
             focus: false,
         }
@@ -57,6 +60,7 @@ impl QueueDialog {
             move_ids,
             notify: None,
             open_target: None,
+            show_notify: false,
             error: None,
             focus: true,
         }
@@ -77,7 +81,7 @@ struct QueueTarget {
 /// One line describing a queue's limit and schedule, e.g. "2 at a time · 02:00–07:00, Mon–Fri".
 pub fn summary(q: &Queue) -> String {
     let mut limit = match q.max_concurrent {
-        0 => "Global limit".to_owned(),
+        0 => "As many as allowed".to_owned(),
         1 => "1 at a time".to_owned(),
         n => format!("{n} at a time"),
     };
@@ -134,9 +138,8 @@ impl DownweaveApp {
         let modal = crate::dialogs::dialog(ctx, &p, id, width, Icon::Queue, title, |ui| {
             crate::dialogs::scroll_body(ui, |ui| {
                 widgets::form_row(ui, "Name", &p, |ui| {
-                    let r = ui.add(
-                        widgets::input(&mut d.name).hint_text("e.g. Night, Videos, Work").desired_width(f32::INFINITY),
-                    );
+                    let r = ui
+                        .add(widgets::input(&mut d.name).hint("e.g. Night, Videos, Work").desired_width(f32::INFINITY));
                     if std::mem::take(&mut d.focus) {
                         r.request_focus();
                     }
@@ -147,21 +150,23 @@ impl DownweaveApp {
                         &mut d.max_concurrent,
                         0..=16,
                         "",
-                        Some(|v| if v == 0.0 { "Global limit".into() } else { format!("{v}") }),
+                        Some(|v| if v == 0.0 { "No own limit".into() } else { format!("{v}") }),
                         &p,
                     );
                 });
                 let global = self.engine.config().max_concurrent;
                 crate::dialogs::hint(
                     ui,
-                    format!("How many of this queue's downloads run together, within the global limit of {global}."),
+                    format!("How many of its downloads run at the same time. All queues together: {global}."),
                     p.text_dim,
                 );
                 widgets::form_row(ui, "Speed limit", &p, |ui| {
                     widgets::speed_input(ui, "queue", &mut d.speed_limit, crate::dialogs::SHORT_FIELD);
-                    crate::dialogs::note(ui, "Shared by the queue, e.g. 2M", p.text_dim);
                 });
                 schedule_editor(ui, &p, "queue", &mut d.schedule);
+                if widgets::disclosure(ui, "Tell someone about this queue", d.show_notify, &p).clicked() {
+                    d.show_notify = !d.show_notify;
+                }
                 let queue_id = d.id;
                 let notify = d.notify.get_or_insert_with(|| {
                     let config = self.engine.config();
@@ -177,10 +182,12 @@ impl DownweaveApp {
                         })
                         .collect()
                 });
-                crate::dialogs::group(ui, &p, "Notifications");
+                if !d.show_notify {
+                    return;
+                }
                 crate::dialogs::note(
                     ui,
-                    "Who hears about this queue, and about what. Each person, phone or mailbox is a destination: switch it on for this queue and pick what it is told. Other queues can tell other people.",
+                    "Sends a message to a phone or mailbox when something in this queue finishes or fails.",
                     p.text_dim,
                 );
                 let mut open_target = d.open_target;
@@ -205,7 +212,7 @@ impl DownweaveApp {
                                 widgets::split_row(
                                     ui,
                                     |ui| {
-                                        widgets::toggle(ui, on, &p);
+                                        widgets::named(&title, || widgets::toggle(ui, on, &p));
                                         ui.add(
                                             egui::Label::new(RichText::new(title).family(theme::semi()).color(p.text))
                                                 .truncate(),
@@ -214,7 +221,7 @@ impl DownweaveApp {
                                     |ui| {
                                         if is_new
                                             && widgets::button(ui, ButtonKind::Tool, Some(Icon::Trash), "", true, &p)
-                                                .on_hover_text("Remove")
+                                                .tip("Remove")
                                                 .clicked()
                                         {
                                             remove = Some(i);
@@ -260,7 +267,7 @@ impl DownweaveApp {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     for kind in Kind::ALL {
                         if widgets::button(ui, ButtonKind::Ghost, Some(Icon::Plus), kind.name(), true, &p)
-                            .on_hover_text(format!("Add a {} destination for this queue", kind.name()))
+                            .tip(format!("Add a {} destination for this queue", kind.name()))
                             .clicked()
                         {
                             add = Some(kind);
@@ -286,7 +293,7 @@ impl DownweaveApp {
             crate::dialogs::footer(ui, |ui| {
                 let label = if d.id.is_some() { "Save" } else { "Create queue" };
                 if widgets::button(ui, ButtonKind::Primary, Some(Icon::Check), label, true, &p).clicked()
-                    || ui.input(|i| i.key_pressed(egui::Key::Enter))
+                    || crate::dialogs::enter(ui)
                 {
                     save = true;
                 }
@@ -300,7 +307,7 @@ impl DownweaveApp {
                 }
             });
         });
-        close |= modal.should_close();
+        close |= crate::dialogs::form_closed(&modal);
         if delete && let Some(id) = d.id {
             self.delete_queue = Some(id);
             return;
@@ -525,7 +532,11 @@ pub fn schedule_editor(ui: &mut Ui, p: &Palette, id: &str, s: &mut Schedule) {
                 let mut on = s.stop_minute.is_some();
                 widgets::toggle(ui, &mut on, p);
                 let mut minute = s.stop_minute.unwrap_or(7 * 60);
-                ui.add_enabled_ui(on, |ui| crate::settings::time_picker(ui, "stop", &mut minute));
+                if on {
+                    crate::settings::time_picker(ui, "stop", &mut minute);
+                } else {
+                    crate::dialogs::note(ui, "Runs until everything is done", p.text_dim);
+                }
                 s.stop_minute = on.then_some(minute);
             });
             widgets::form_row(ui, "Days", p, |ui| {
@@ -566,7 +577,7 @@ pub fn queue_card(ui: &mut Ui, p: &Palette, q: &Queue, count: usize) -> QueueCar
                 |ui| {
                     if q.id != MAIN_QUEUE
                         && widgets::button(ui, ButtonKind::Tool, Some(Icon::Trash), "", true, p)
-                            .on_hover_text("Delete queue")
+                            .tip("Delete queue")
                             .clicked()
                     {
                         action = QueueCardAction::Delete;
@@ -629,7 +640,7 @@ mod tests {
     #[test]
     fn summaries() {
         let mut q = Queue::default();
-        assert_eq!(summary(&q), "Global limit · no schedule");
+        assert_eq!(summary(&q), "As many as allowed · no schedule");
         q.max_concurrent = 2;
         q.schedule = Schedule { enabled: true, start_minute: 120, stop_minute: Some(420), days: [true; 7] };
         assert_eq!(summary(&q), "2 at a time · 02:00–07:00, every day");
@@ -637,7 +648,7 @@ mod tests {
         assert_eq!(days_text(&q.schedule.days), "Tue, Thu");
         q.speed_limit = 2 << 20;
         q.schedule.enabled = false;
-        assert_eq!(summary(&q), "2 at a time · 2.00 MiB/s · no schedule");
+        assert_eq!(summary(&q), "2 at a time · 2.00 MB/s · no schedule");
     }
 }
 

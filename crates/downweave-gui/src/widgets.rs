@@ -8,6 +8,7 @@ use egui::{
 };
 
 use crate::icons::{self, Icon};
+use crate::lang::{Hint, Say, Tip};
 use crate::theme::{CAPS_TRACKING, CONTROL_H, Palette, radius};
 
 pub fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
@@ -56,7 +57,7 @@ pub fn paint_file_tile(painter: &egui::Painter, rect: Rect, icon: Icon, ext: &st
     if tagged {
         let text: String = ext.chars().take(4).collect::<String>().to_uppercase();
         let size = (rect.height() * 0.19).clamp(8.5, 10.5);
-        let galley = painter.layout_no_wrap(text, FontId::new(size, crate::theme::semi()), p.text_dim);
+        let galley = painter.lay(text, FontId::new(size, crate::theme::semi()), p.text_dim);
         let at = pos2(rect.center().x - galley.size().x / 2.0, rect.bottom() - size * 0.95 - galley.size().y / 2.0);
         painter.galley(at, galley, p.text_dim);
     }
@@ -109,7 +110,7 @@ pub fn stat_strip(ui: &mut Ui, stats: &[Stat<'_>], p: &Palette) -> Option<usize>
         let room = cell.right() - 12.0 - x;
         let small = FontId::proportional(crate::theme::size::SM);
         let label = fit_text(painter, s.label, &small, room);
-        painter.text(
+        painter.say(
             pos2(x, cell.top() + 16.0),
             Align2::LEFT_CENTER,
             label,
@@ -118,17 +119,17 @@ pub fn stat_strip(ui: &mut Ui, stats: &[Stat<'_>], p: &Palette) -> Option<usize>
         );
         let font = FontId::new(crate::theme::size::XL - 1.0, crate::theme::semi());
         let value = fit_text(painter, &s.value, &font, room);
-        painter.text(pos2(x, cell.top() + 34.0), Align2::LEFT_CENTER, value, font, p.text);
+        painter.say(pos2(x, cell.top() + 34.0), Align2::LEFT_CENTER, value, font, p.text);
         let color = if s.alert { p.red } else { p.text_dim };
         let sub = fit_text(painter, &s.sub, &small, room);
-        painter.text(pos2(x, cell.top() + 51.0), Align2::LEFT_CENTER, sub, small, color);
+        painter.say(pos2(x, cell.top() + 51.0), Align2::LEFT_CENTER, sub, small, color);
         if clickable {
             if r.has_focus() {
                 focus_ring(ui, cell.shrink(4.0), radius::MD, p);
             }
             let spoken = format!("{}: {}, {}", s.label, s.value, s.sub);
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &spoken));
-            if r.on_hover_text(s.tip).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            r.widget_info(|| crate::lang::labeled(egui::Role::Button, true, &spoken));
+            if r.tip(s.tip).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 clicked = Some(i);
             }
         }
@@ -163,8 +164,8 @@ pub fn row_button(ui: &mut Ui, icon: Icon, tooltip: &str, primary: bool, p: &Pal
         p.text_dim
     };
     icons::paint(painter, Rect::from_center_size(rect.center(), Vec2::splat(15.0)), icon, color);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tooltip));
-    response.on_hover_text(tooltip).on_hover_cursor(egui::CursorIcon::PointingHand)
+    response.widget_info(|| crate::lang::labeled(egui::Role::Button, true, tooltip));
+    response.tip(tooltip).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// Where the pieces of a file sit: `(from, to, head)` as fractions of the whole,
@@ -322,7 +323,7 @@ pub fn area_chart(ui: &mut Ui, values: &[f32], size: Vec2, color: Color32, p: &P
         painter.hline(rect.x_range(), rect.top() + rect.height() * i as f32 / 4.0, rule);
     }
     if values.len() < 2 {
-        painter.text(rect.center(), Align2::CENTER_CENTER, "No data yet", FontId::proportional(12.0), p.text_dim);
+        painter.say(rect.center(), Align2::CENTER_CENTER, "No data yet", FontId::proportional(12.0), p.text_dim);
         return response;
     }
     let time = ui.input(|i| i.time);
@@ -367,7 +368,7 @@ pub fn area_chart(ui: &mut Ui, values: &[f32], size: Vec2, color: Color32, p: &P
     }
     painter.add(Shape::mesh(fill));
     painter.add(Shape::line(points, PathStroke::new(1.5, color)));
-    painter.text(
+    painter.say(
         rect.left_top() + vec2(0.0, 1.0),
         Align2::LEFT_TOP,
         if peak > 1.0 { format_speed(peak as f64) } else { String::new() },
@@ -386,7 +387,7 @@ pub fn area_chart(ui: &mut Ui, values: &[f32], size: Vec2, color: Color32, p: &P
             painter.circle_filled(pt, 3.5, color);
             let ago = (values.len() - 1 - i) as f32 * downweave_core::SAMPLE_INTERVAL_MS as f32 / 1000.0;
             let align = if pt.x > rect.center().x { Align2::RIGHT_BOTTOM } else { Align2::LEFT_BOTTOM };
-            painter.text(
+            painter.say(
                 pt + vec2(0.0, -8.0),
                 align,
                 format!("{} · {ago:.0}s ago", format_speed(v as f64)),
@@ -421,7 +422,7 @@ pub fn day_bars(ui: &mut Ui, days: &[DayTotal], p: &Palette, height: f32) {
         painter.rect_filled(bar, CornerRadius { nw: 2, ne: 2, sw: 0, se: 0 }, color);
         // Counted from the newest day, so the last label never crowds the one before it.
         if (days.len() - 1 - i).is_multiple_of((days.len() / 8).max(1)) {
-            painter.text(
+            painter.say(
                 pos2(x, rect.bottom()),
                 Align2::CENTER_BOTTOM,
                 d.label(),
@@ -430,7 +431,7 @@ pub fn day_bars(ui: &mut Ui, days: &[DayTotal], p: &Palette, height: f32) {
             );
         }
         if hovered == Some(i) {
-            painter.text(
+            painter.say(
                 pos2(x, bar.top() - 3.0),
                 Align2::CENTER_BOTTOM,
                 format_bytes(d.bytes),
@@ -463,7 +464,7 @@ pub fn hour_bars(ui: &mut Ui, hours: &[u32; 24], p: &Palette, height: f32) {
         };
         painter.rect_filled(bar, CornerRadius { nw: 2, ne: 2, sw: 0, se: 0 }, if n == 0 { p.track } else { color });
         if h % 6 == 0 {
-            painter.text(
+            painter.say(
                 pos2(x, rect.bottom()),
                 Align2::CENTER_BOTTOM,
                 format!("{h:02}"),
@@ -472,7 +473,7 @@ pub fn hour_bars(ui: &mut Ui, hours: &[u32; 24], p: &Palette, height: f32) {
             );
         }
         if hovered == Some(h) {
-            painter.text(
+            painter.say(
                 pos2(x, bar.top() - 3.0),
                 Align2::CENTER_BOTTOM,
                 format!("{n} · {h:02}:00"),
@@ -519,7 +520,7 @@ pub fn heatmap(ui: &mut Ui, days: &[DayTotal], p: &Palette) {
         }
     }
     if let Some(tip) = tip {
-        response.on_hover_text(tip);
+        response.tip(tip);
     }
 }
 
@@ -540,7 +541,7 @@ pub fn icon(ui: &mut Ui, icon: Icon, size: f32, color: Color32) -> Response {
 
 /// A count at the right of a navigation entry: a plain figure, no badge.
 pub fn paint_count(painter: &egui::Painter, right_center: Pos2, count: usize, color: Color32) {
-    painter.text(right_center, Align2::RIGHT_CENTER, grouped(count), FontId::proportional(12.0), color);
+    painter.say(right_center, Align2::RIGHT_CENTER, grouped(count), FontId::proportional(12.0), color);
 }
 
 /// Square, borderless icon button.
@@ -556,8 +557,8 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, tooltip: &str, p: &Palette) -> Respo
     }
     let color = lerp_color(p.text_dim, p.text, hot);
     icons::paint(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(17.0)), icon, color);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tooltip));
-    response.on_hover_text(tooltip).on_hover_cursor(egui::CursorIcon::PointingHand)
+    response.widget_info(|| crate::lang::labeled(egui::Role::Button, true, tooltip));
+    response.tip(tooltip).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// Keyboard focus outline, drawn just outside `rect`. Every hand-painted control
@@ -604,7 +605,7 @@ pub fn button(ui: &mut Ui, kind: ButtonKind, icon: Option<Icon>, text: &str, ena
         }
     };
     let family = if solid { crate::theme::semi() } else { egui::FontFamily::Proportional };
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), FontId::new(13.0, family), fg);
+    let galley = ui.painter().lay(text.to_owned(), FontId::new(13.0, family), fg);
     let icon_w = match icon {
         Some(_) if text.is_empty() => 16.0,
         Some(_) => 22.0,
@@ -619,7 +620,7 @@ pub fn button(ui: &mut Ui, kind: ButtonKind, icon: Option<Icon>, text: &str, ena
         Some(icon) if text.is_empty() => format!("{icon:?}"),
         _ => text.to_owned(),
     };
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, accessible_name.clone()));
+    response.widget_info(|| crate::lang::labeled(egui::Role::Button, enabled, accessible_name.clone()));
     let painter = ui.painter();
     let pressed = enabled && response.is_pointer_button_down_on();
     let hot = fade(ui, response.id.with("hover"), enabled && response.hovered());
@@ -652,7 +653,7 @@ pub fn button(ui: &mut Ui, kind: ButtonKind, icon: Option<Icon>, text: &str, ena
 /// Width [`button`] will take for `text`, to centre a row of buttons.
 pub fn button_width(ui: &Ui, icon: bool, text: &str, solid: bool) -> f32 {
     let family = if solid { crate::theme::semi() } else { egui::FontFamily::Proportional };
-    let text_w = ui.painter().layout_no_wrap(text.to_owned(), FontId::new(13.0, family), Color32::WHITE).size().x;
+    let text_w = ui.painter().lay(text.to_owned(), FontId::new(13.0, family), Color32::WHITE).size().x;
     let icon_w = match (icon, text.is_empty()) {
         (true, true) => 16.0,
         (true, false) => 24.0,
@@ -670,29 +671,123 @@ pub fn input(text: &mut String) -> egui::TextEdit<'_> {
         .align(egui::Align2::LEFT_CENTER)
 }
 
-/// A speed field ("2M", "500k"; empty = unlimited) bound to bytes/second.
-/// What is typed is kept while the field has focus, so "2" doesn't turn into
-/// "2 B" before the "M" can follow; it is shown formatted otherwise.
-pub fn speed_input(ui: &mut Ui, id: &str, value: &mut u64, width: f32) -> Response {
-    let id = egui::Id::unique(("downweave-speed-input", id));
-    let mut text = ui
-        .data(|d| d.get_temp::<String>(id))
-        .unwrap_or_else(|| if *value == 0 { String::new() } else { format_bytes(*value) });
-    let r = ui.add(input(&mut text).hint_text("unlimited").desired_width(width));
-    if r.changed() {
-        let typed = text.trim();
-        if typed.is_empty() {
-            *value = 0;
-        } else if let Some(v) = downweave_core::util::parse_size(typed) {
-            *value = v;
+thread_local! {
+    /// What the setting or form row being drawn is called. Switches and sliders
+    /// have no text of their own, and screen readers need a name for them.
+    static NAME: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// Runs `add` with `name` as the name of the switches and sliders in it.
+pub fn named<R>(name: &str, add: impl FnOnce() -> R) -> R {
+    let before = NAME.replace(name.to_owned());
+    let result = add();
+    NAME.replace(before);
+    result
+}
+
+fn current_name() -> String {
+    NAME.with_borrow(Clone::clone)
+}
+
+/// What an amount field holds while it is on screen.
+#[derive(Clone, Default)]
+struct Amount {
+    text: String,
+    unit: usize,
+    /// The value it stands for; another one means it was changed elsewhere.
+    value: u64,
+}
+
+const AMOUNT_UNITS: [(&str, u64); 4] = [("KB", 1 << 10), ("MB", 1 << 20), ("GB", 1 << 30), ("TB", 1 << 40)];
+
+/// A number without needless zeros: 1.5, 2, 0.25.
+fn short_number(v: f64) -> String {
+    let text = format!("{v:.2}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+/// Works out bytes from what was typed: a bare number counts in `unit`, and
+/// "500k" or "2 MB" say their own. `None`: not an amount.
+fn amount_of(text: &str, unit: u64) -> Option<u64> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Some(0);
+    }
+    match text.replace(',', ".").parse::<f64>() {
+        Ok(n) if n.is_finite() && n >= 0.0 => Some((n * unit as f64).round() as u64),
+        Ok(_) => None,
+        Err(_) => downweave_core::util::parse_size(text),
+    }
+}
+
+/// A number and its unit; empty means no limit. `per` follows the unit ("/s").
+fn amount_input(
+    ui: &mut Ui,
+    id: &str,
+    value: &mut u64,
+    width: f32,
+    units: std::ops::RangeInclusive<usize>,
+    per: &str,
+    low: (u64, &str),
+) -> Response {
+    let id = egui::Id::unique(("downweave-amount", id));
+    let derive = |v: u64| {
+        if v == 0 {
+            // MB/s for a speed, GB for a month's data.
+            return Amount { unit: *units.start() + 1, ..Amount::default() };
         }
+        let unit = units.clone().rev().find(|&u| v >= AMOUNT_UNITS[u].1).unwrap_or(*units.start());
+        Amount { text: short_number(v as f64 / AMOUNT_UNITS[unit].1 as f64), unit, value: v }
+    };
+    let mut state =
+        ui.data(|d| d.get_temp::<Amount>(id)).filter(|s| s.value == *value).unwrap_or_else(|| derive(*value));
+    ui.spacing_mut().item_spacing.x = 4.0;
+    let hint = if per.is_empty() { "no limit" } else { "unlimited" };
+    let unit_w = 66.0;
+    let mut r = ui.add(input(&mut state.text).hint(hint).desired_width((width - unit_w - 4.0).max(64.0)));
+    let before = state.unit;
+    egui::ComboBox::from_id_salt(id.with("unit"))
+        .icon(|ui, rect, _visuals, open| {
+            let icon = if open { Icon::CaretUp } else { Icon::CaretDown };
+            let color = ui.visuals().weak_text_color();
+            icons::paint(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(13.0)), icon, color);
+        })
+        .width(unit_w)
+        .selected_text(format!("{}{per}", AMOUNT_UNITS[state.unit].0))
+        .show_ui(ui, |ui| {
+            for u in units.clone() {
+                ui.selectable_value(&mut state.unit, u, format!("{}{per}", AMOUNT_UNITS[u].0));
+            }
+        });
+    let parsed = amount_of(&state.text, AMOUNT_UNITS[state.unit].1);
+    if (r.changed() || state.unit != before)
+        && let Some(v) = parsed
+    {
+        if v != *value {
+            r.mark_changed();
+        }
+        *value = v;
+        state.value = v;
     }
-    if r.has_focus() {
-        ui.data_mut(|d| d.insert_temp(id, text));
-    } else {
-        ui.data_mut(|d| d.remove::<String>(id));
+    let warn = ui.visuals().warn_fg_color;
+    if parsed.is_none() {
+        ui.label(crate::lang::RichText::new("Type a number, such as 2").size(12.0).color(warn));
+    } else if *value > 0 && *value < low.0 && !r.has_focus() {
+        ui.label(crate::lang::RichText::new(low.1).size(12.0).color(warn));
     }
+    ui.data_mut(|d| d.insert_temp(id, state));
     r
+}
+
+/// A speed limit bound to bytes per second: a number and KB/s, MB/s or GB/s;
+/// empty = unlimited. "500k" or "2M" can be typed too.
+pub fn speed_input(ui: &mut Ui, id: &str, value: &mut u64, width: f32) -> Response {
+    amount_input(ui, id, value, width, 0..=2, "/s", (32 << 10, "Very slow"))
+}
+
+/// An amount of data in MB, GB or TB; empty = no limit.
+pub fn data_input(ui: &mut Ui, id: &str, value: &mut u64, width: f32) -> Response {
+    amount_input(ui, id, value, width, 1..=3, "", (100 << 20, "Used up very quickly"))
 }
 
 /// Multi-line text field with the standard padding and outline.
@@ -710,10 +805,10 @@ pub fn input_with_button(
     p: &Palette,
 ) -> (Response, bool) {
     ui.horizontal(|ui| {
-        let label_w = ui.painter().layout_no_wrap(label.to_owned(), FontId::proportional(13.0), p.text).size().x;
+        let label_w = ui.painter().lay(label.to_owned(), FontId::proportional(13.0), p.text).size().x;
         let button_w = if label.is_empty() { CONTROL_H } else { label_w + 46.0 };
         let field_w = (ui.available_width() - button_w - ui.spacing().item_spacing.x).max(80.0);
-        let field = ui.add(input(text).hint_text(hint).desired_width(field_w));
+        let field = ui.add(input(text).hint(hint).desired_width(field_w));
         let clicked = button(ui, ButtonKind::Ghost, Some(icon), label, true, p).clicked();
         (field, clicked)
     })
@@ -726,9 +821,9 @@ pub fn folder_field(ui: &mut Ui, dir: &mut String, recent: &[std::path::PathBuf]
     let mut changed = false;
     ui.horizontal(|ui| {
         let extra = if recent.is_empty() { 0.0 } else { CONTROL_H + ui.spacing().item_spacing.x };
-        let label_w = ui.painter().layout_no_wrap("Browse".to_owned(), FontId::proportional(13.0), p.text).size().x;
+        let label_w = ui.painter().lay("Browse".to_owned(), FontId::proportional(13.0), p.text).size().x;
         let field_w = (ui.available_width() - label_w - 46.0 - extra - ui.spacing().item_spacing.x).max(80.0);
-        changed |= ui.add(input(dir).desired_width(field_w)).changed();
+        changed |= ending_input(ui, dir, "", field_w, p).changed();
         if button(ui, ButtonKind::Ghost, Some(Icon::FolderOpen), "Browse", true, p).clicked() {
             let start = std::path::Path::new(dir.trim());
             let picker =
@@ -739,10 +834,10 @@ pub fn folder_field(ui: &mut Ui, dir: &mut String, recent: &[std::path::PathBuf]
             }
         }
         if !recent.is_empty() {
-            let r = button(ui, ButtonKind::Ghost, Some(Icon::History), "", true, p).on_hover_text("Recent folders");
+            let r = button(ui, ButtonKind::Ghost, Some(Icon::History), "", true, p).tip("Recent folders");
             egui::Popup::menu(&r).show(|ui| {
                 ui.set_min_width(300.0);
-                ui.label(egui::RichText::new("Recent folders").size(12.0).color(p.text_dim));
+                ui.label(crate::lang::RichText::new("Recent folders").size(12.0).color(p.text_dim));
                 for folder in recent {
                     let text = folder.display().to_string();
                     if ui.selectable_label(*dir == text, &text).clicked() {
@@ -757,12 +852,31 @@ pub fn folder_field(ui: &mut Ui, dir: &mut String, recent: &[std::path::PathBuf]
     changed
 }
 
+/// A text field for a path or file name. While nobody types in it, a text that
+/// is too long loses its middle, so the folder or the file type at the end shows.
+pub fn ending_input(ui: &mut Ui, text: &mut String, hint: &str, width: f32, p: &Palette) -> Response {
+    let r = ui.add(input(text).hint(hint).desired_width(width));
+    if r.has_focus() || text.is_empty() {
+        return r;
+    }
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let inside = r.rect.shrink2(vec2(9.0, 2.0));
+    let short = elide_middle(ui.painter(), text, &font, inside.width());
+    if short == *text {
+        return r;
+    }
+    let shown = r.rect.shrink(2.0);
+    ui.painter().rect_filled(shown, CornerRadius::same(radius::SM), ui.visuals().text_edit_bg_color());
+    ui.painter().say(inside.left_center(), egui::Align2::LEFT_CENTER, short, font, p.text);
+    r.tip(text.as_str())
+}
+
 /// Segmented control: one choice out of a few, shown side by side.
 pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, &str)], p: &Palette) -> Response {
     let font = FontId::proportional(13.0);
     let widths: Vec<f32> = options
         .iter()
-        .map(|(_, label)| ui.painter().layout_no_wrap((*label).to_owned(), font.clone(), p.text).size().x + 26.0)
+        .map(|(_, label)| ui.painter().lay((*label).to_owned(), font.clone(), p.text).size().x + 26.0)
         .collect();
     let total = widths.iter().sum::<f32>() + 6.0;
     let (rect, mut response) = ui.allocate_exact_size(vec2(total, CONTROL_H), Sense::hover());
@@ -785,11 +899,11 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T,
         let selected = *value == *option;
         let color = if selected || r.hovered() { p.text } else { p.text_dim };
         let family = if selected { crate::theme::semi() } else { egui::FontFamily::Proportional };
-        ui.painter().text(cell.center(), Align2::CENTER_CENTER, *label, FontId::new(13.0, family), color);
+        ui.painter().say(cell.center(), Align2::CENTER_CENTER, *label, FontId::new(13.0, family), color);
         if r.has_focus() {
             focus_ring(ui, cell, radius::SM, p);
         }
-        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, *label));
+        r.widget_info(|| crate::lang::selected(egui::Role::RadioButton, true, selected, *label));
         if r.clicked() && !selected {
             *value = *option;
             response.mark_changed();
@@ -835,7 +949,7 @@ pub fn stepper(
         if plus {
             ui.painter().line_segment([c - vec2(0.0, 5.0), c + vec2(0.0, 5.0)], stroke);
         }
-        let r = r.on_hover_text(tooltip);
+        let r = r.tip(tooltip);
         if enabled { r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() } else { false }
     };
     ui.spacing_mut().item_spacing.x = 4.0;
@@ -843,7 +957,7 @@ pub fn stepper(
         *value -= 1;
     }
     let (rect, _) = ui.allocate_exact_size(vec2(26.0, h), Sense::hover());
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, value.to_string(), FontId::proportional(13.0), p.text);
+    ui.painter().say(rect.center(), Align2::CENTER_CENTER, value.to_string(), FontId::proportional(13.0), p.text);
     if step(ui, true, *value < *range.end()) {
         *value += 1;
     }
@@ -868,7 +982,7 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, p: &Palette) -> Response {
         focus_ring(ui, rect, 10, p);
     }
     let state = *on;
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Switch, true, state, ""));
+    response.widget_info(|| crate::lang::selected(egui::Role::Switch, true, state, current_name()));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -890,20 +1004,20 @@ pub fn choice_row(ui: &mut Ui, on: bool, enabled: bool, label: &str, detail: &st
     painter.circle_filled(dot, 3.0 * t, Color32::WHITE);
     let ink = if enabled { p.text } else { lerp_color(p.text_dim, p.bg, 0.35) };
     let right = rect.right_center() - vec2(12.0, 0.0);
-    let detail = painter.text(right, Align2::RIGHT_CENTER, detail, FontId::proportional(12.0), p.text_dim);
+    let detail = painter.say(right, Align2::RIGHT_CENTER, detail, FontId::proportional(12.0), p.text_dim);
     let font = FontId::proportional(13.0);
     let text = fit_text(painter, label, &font, detail.left() - rect.left() - 48.0);
-    painter.text(pos2(rect.left() + 36.0, rect.center().y), Align2::LEFT_CENTER, text, font, ink);
+    painter.say(pos2(rect.left() + 36.0, rect.center().y), Align2::LEFT_CENTER, text, font, ink);
     if response.has_focus() {
         focus_ring(ui, rect, radius::MD, p);
     }
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, on, label));
+    response.widget_info(|| crate::lang::selected(egui::Role::RadioButton, enabled, on, label));
     response
 }
 
 /// A tick box with its label, in the accent colour when ticked.
 pub fn checkbox(ui: &mut Ui, on: &mut bool, label: &str, p: &Palette) -> Response {
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), FontId::proportional(13.0), p.text);
+    let galley = ui.painter().lay(label.to_owned(), FontId::proportional(13.0), p.text);
     let text_w = if label.is_empty() { 0.0 } else { galley.size().x + 8.0 };
     let (rect, mut response) = ui.allocate_exact_size(vec2(18.0 + text_w, 24.0), Sense::click());
     if response.clicked() {
@@ -924,14 +1038,14 @@ pub fn checkbox(ui: &mut Ui, on: &mut bool, label: &str, p: &Palette) -> Respons
         focus_ring(ui, tick, radius::SM, p);
     }
     let state = *on;
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, state, label));
+    response.widget_info(|| crate::lang::selected(egui::Role::CheckBox, true, state, label));
     response
 }
 
 /// Shows or hides more fields: an arrow and a label, without a button's
 /// padding, so that it lines up with the fields around it.
 pub fn disclosure(ui: &mut Ui, label: &str, open: bool, p: &Palette) -> Response {
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), FontId::proportional(13.0), p.text);
+    let galley = ui.painter().lay(label.to_owned(), FontId::proportional(13.0), p.text);
     let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 20.0, CONTROL_H), Sense::click());
     let hot = fade(ui, response.id.with("hover"), response.hovered());
     let arrow = Rect::from_center_size(pos2(rect.left() + 7.0, rect.center().y), Vec2::splat(14.0));
@@ -941,7 +1055,7 @@ pub fn disclosure(ui: &mut Ui, label: &str, open: bool, p: &Palette) -> Response
     if response.has_focus() {
         focus_ring(ui, rect, radius::SM, p);
     }
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, label));
+    response.widget_info(|| crate::lang::selected(egui::Role::Button, true, open, label));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -954,7 +1068,7 @@ pub fn form_row<R>(ui: &mut Ui, label: &str, p: &Palette, add: impl FnOnce(&mut 
 pub fn form_row_w<R>(ui: &mut Ui, label_w: f32, label: &str, p: &Palette, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.horizontal(|ui| {
         form_label(ui, label_w, label, p);
-        add(ui)
+        named(label, || add(ui))
     })
     .inner
 }
@@ -963,9 +1077,58 @@ pub fn form_row_w<R>(ui: &mut Ui, label_w: f32, label: &str, p: &Palette, add: i
 pub fn form_area<R>(ui: &mut Ui, label: &str, p: &Palette, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.horizontal_top(|ui| {
         form_label(ui, FORM_LABEL_W, label, p);
-        add(ui)
+        named(label, || add(ui))
     })
     .inner
+}
+
+/// Request headers as two boxes per line, a name and a value. `text` keeps one
+/// `Name: value` per line, and an empty row waits below the last one.
+pub fn header_rows(ui: &mut Ui, text: &mut String, p: &Palette) {
+    let mut rows: Vec<(String, String)> = text
+        .lines()
+        .map(|l| {
+            let (k, v) = l.split_once(':').unwrap_or((l, ""));
+            (k.to_owned(), v.strip_prefix(' ').unwrap_or(v).to_owned())
+        })
+        .filter(|(k, v)| !k.is_empty() || !v.is_empty())
+        .collect();
+    rows.push(Default::default());
+    let (last, mut changed, mut remove) = (rows.len() - 1, false, None);
+    ui.vertical(|ui| {
+        for (i, (name, value)) in rows.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                let width = ui.available_width();
+                let id = ui.scope_id().with(("header", i));
+                let (a, b) = if i == 0 { ("e.g. Cookie", "value") } else { ("another one", "value") };
+                let r = ui.add(input(name).id(id.with("name")).hint(a).desired_width(width * 0.34 - 20.0));
+                r.widget_info(|| crate::lang::labeled(egui::Role::TextInput, true, "Header name"));
+                changed |= r.changed();
+                let r = ui.add(input(value).id(id.with("value")).hint(b).desired_width(if i < last {
+                    width * 0.66 - 50.0
+                } else {
+                    f32::INFINITY
+                }));
+                r.widget_info(|| crate::lang::labeled(egui::Role::TextInput, true, "Header value"));
+                changed |= r.changed();
+                if i < last && icon_button(ui, Icon::Close, "Remove this header", p).clicked() {
+                    remove = Some(i);
+                }
+            });
+        }
+    });
+    if let Some(i) = remove {
+        rows.remove(i);
+        changed = true;
+    }
+    if changed {
+        *text = rows
+            .iter()
+            .filter(|(k, v)| !k.is_empty() || !v.is_empty())
+            .map(|(k, v)| format!("{}: {v}", k.replace(':', "")))
+            .collect::<Vec<_>>()
+            .join("\n");
+    }
 }
 
 /// Width of the label column, the same in every form.
@@ -973,7 +1136,7 @@ pub const FORM_LABEL_W: f32 = 82.0;
 
 fn form_label(ui: &mut Ui, width: f32, label: &str, p: &Palette) {
     let (rect, _) = ui.allocate_exact_size(vec2(width, CONTROL_H), Sense::hover());
-    ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, label, FontId::proportional(13.0), p.text_dim);
+    ui.painter().say(rect.left_center(), Align2::LEFT_CENTER, label, FontId::proportional(13.0), p.text_dim);
 }
 
 /// The Downweave logo, drawn as shapes so it is sharp at any size and zoom
@@ -983,7 +1146,7 @@ pub fn logo(ui: &mut Ui, size: f32) -> Response {
     let k = size / 944.0;
     let at = |x: f32, y: f32| rect.min + vec2(x - 40.0, y - 40.0) * k;
     let painter = ui.painter();
-    painter.rect_filled(rect, 230.0 * k, Color32::from_rgb(11, 117, 105));
+    painter.rect_filled(rect, 230.0 * k, Color32::from_rgb(29, 95, 214));
     let strips: [&[(f32, f32)]; 3] = [
         &[(212.0, 420.0), (388.0, 420.0), (388.0, 724.4), (212.0, 566.0)],
         &[(424.0, 212.0), (600.0, 212.0), (600.0, 756.8), (512.0, 836.0), (424.0, 756.8)],
@@ -1014,7 +1177,7 @@ pub fn part<R>(ui: &mut Ui, p: &Palette, add: impl FnOnce(&mut Ui) -> R) -> R {
 pub fn caps_galley(ui: &Ui, text: &str, size: f32, color: Color32) -> std::sync::Arc<egui::Galley> {
     let mut job = egui::text::LayoutJob::default();
     job.append(
-        text,
+        &crate::lang::tr(text),
         0.0,
         egui::TextFormat {
             font_id: FontId::proportional(size),
@@ -1030,15 +1193,15 @@ pub fn caps_galley(ui: &Ui, text: &str, size: f32, color: Color32) -> std::sync:
 /// starts at the same place on every page.
 pub fn page_title(ui: &mut Ui, text: &str, p: &Palette) {
     let font = FontId::new(crate::theme::size::XL + 2.0, crate::theme::semi());
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, p.text);
+    let galley = ui.painter().lay(text.to_owned(), font, p.text);
     let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x, CONTROL_H), Sense::hover());
     ui.painter().galley(pos2(rect.left(), rect.center().y - galley.size().y / 2.0), galley, p.text);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    response.widget_info(|| crate::lang::labeled(egui::Role::Label, true, text));
 }
 
 /// A card or section title, in sentence case.
 pub fn caption(ui: &mut Ui, text: &str, p: &Palette) {
-    ui.label(egui::RichText::new(text).size(14.0).family(crate::theme::semi()).color(p.text));
+    ui.label(crate::lang::RichText::new(text).size(14.0).family(crate::theme::semi()).color(p.text));
 }
 
 /// A card title row: caption on the left and an optional action link on the
@@ -1049,10 +1212,10 @@ pub fn card_header(ui: &mut Ui, title: &str, link: Option<&str>, p: &Palette) ->
         caption(ui, title, p);
         if let Some(link) = link {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let galley = ui.painter().layout_no_wrap(link.to_owned(), FontId::proportional(12.0), p.accent);
+                let galley = ui.painter().lay(link.to_owned(), FontId::proportional(12.0), p.accent);
                 let (rect, r) = ui.allocate_exact_size(galley.size() + vec2(18.0, 4.0), Sense::click());
                 let color = if r.hovered() { p.text } else { p.text_dim };
-                ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, link, FontId::proportional(12.0), color);
+                ui.painter().say(rect.left_center(), Align2::LEFT_CENTER, link, FontId::proportional(12.0), color);
                 icons::paint(
                     ui.painter(),
                     Rect::from_center_size(rect.right_center() - vec2(6.0, 0.0), Vec2::splat(12.0)),
@@ -1077,7 +1240,7 @@ pub fn section(ui: &mut Ui, text: &str, p: &Palette) -> bool {
     let color = if r.hovered() { p.text } else { p.text_dim.gamma_multiply(0.85) };
     let mut job = egui::text::LayoutJob::default();
     job.append(
-        text,
+        &crate::lang::tr(text),
         0.0,
         egui::TextFormat { font_id: FontId::new(11.5, crate::theme::semi()), color, ..Default::default() },
     );
@@ -1096,7 +1259,7 @@ pub fn section(ui: &mut Ui, text: &str, p: &Palette) -> bool {
         };
         ui.painter().add(Shape::line(pts, PathStroke::new(1.4, color)));
     }
-    if r.on_hover_text(if open { "Fold away" } else { "Show" }).clicked() {
+    if r.tip(if open { "Fold away" } else { "Show" }).clicked() {
         ui.ctx().data_mut(|d| d.insert_persisted(id, !open));
         return !open;
     }
@@ -1128,7 +1291,7 @@ pub fn paint_status(
     };
     let font = FontId::proportional(12.0);
     let text = fit_text(painter, text, &font, (max_w - STATUS_MARK).max(0.0));
-    let galley = painter.layout_no_wrap(text, font, fg);
+    let galley = painter.lay(text, font, fg);
     let rect = Rect::from_min_size(
         pos2(left_center.x, left_center.y - 11.0),
         vec2((galley.size().x + STATUS_MARK).min(max_w.max(0.0)), 22.0),
@@ -1148,7 +1311,7 @@ const STATUS_MARK: f32 = 16.0;
 
 /// Width [`paint_status`] takes for `text`.
 pub fn status_width(painter: &egui::Painter, text: &str) -> f32 {
-    painter.layout_no_wrap(text.to_owned(), FontId::proportional(12.0), Color32::WHITE).size().x + STATUS_MARK
+    painter.lay(text.to_owned(), FontId::proportional(12.0), Color32::WHITE).size().x + STATUS_MARK
 }
 
 /// [`paint_status`] placed in the layout.
@@ -1163,7 +1326,7 @@ pub fn status(ui: &mut Ui, text: &str, color: Color32, p: &Palette) -> Response 
 pub fn chip(ui: &mut Ui, label: &str, on: bool, p: &Palette) -> Response {
     let family = if on { crate::theme::semi() } else { egui::FontFamily::Proportional };
     let font = FontId::new(12.0, family);
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), font.clone(), p.text);
+    let galley = ui.painter().lay(label.to_owned(), font.clone(), p.text);
     let (rect, response) = ui.allocate_exact_size(galley.size() + vec2(20.0, 10.0), Sense::click());
     let (fill, fg, stroke) = if on {
         (p.selected_fill(), p.accent, Stroke::new(1.0, p.accent.gamma_multiply(0.55)))
@@ -1173,11 +1336,11 @@ pub fn chip(ui: &mut Ui, label: &str, on: bool, p: &Palette) -> Response {
         (p.card, p.text_dim, Stroke::new(1.0, p.border))
     };
     ui.painter().rect(rect, CornerRadius::same(radius::MD), fill, stroke, egui::StrokeKind::Inside);
-    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, label, font, fg);
+    ui.painter().say(rect.center(), egui::Align2::CENTER_CENTER, label, font, fg);
     if response.has_focus() {
         focus_ring(ui, rect, radius::MD, p);
     }
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
+    response.widget_info(|| crate::lang::selected(egui::Role::Button, true, on, label));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -1262,11 +1425,14 @@ pub fn slider<T: egui::emath::Numeric>(
         }
         let hot = fade(ui, response.id.with("hover"), response.hovered() || response.dragged());
         painter.circle_filled(pos2(cx, cy), r - 1.0 + hot, if p.dark { p.text } else { p.accent });
+        let shown = value.to_f64();
+        response.widget_info(|| egui::WidgetInfo::slider(true, shown, current_name()));
         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
 
-        let mut drag = egui::DragValue::new(value).range(range).clamp_existing_to_range(false).suffix(suffix);
+        let mut drag =
+            egui::DragValue::new(value).range(range).clamp_existing_to_range(false).suffix(crate::lang::own(suffix));
         if let Some(f) = format {
-            drag = drag.custom_formatter(move |v, _| f(v));
+            drag = drag.custom_formatter(move |v, _| crate::lang::own(f(v)));
         }
         // One width for every value box, so sliders in stacked rows line up.
         ui.spacing_mut().interact_size.x = ui.spacing().interact_size.x.max(68.0);
@@ -1278,7 +1444,8 @@ pub fn slider<T: egui::emath::Numeric>(
 
 /// `text` shortened with a trailing ellipsis so it fits `max_w` in `font`.
 pub fn fit_text(painter: &egui::Painter, text: &str, font: &FontId, max_w: f32) -> String {
-    let width = |s: &str| painter.layout_no_wrap(s.to_owned(), font.clone(), Color32::WHITE).size().x;
+    let text = &*crate::lang::tr(text);
+    let width = |s: &str| painter.lay(s.to_owned(), font.clone(), Color32::WHITE).size().x;
     if max_w <= 0.0 {
         return String::new();
     }
@@ -1312,7 +1479,7 @@ pub fn grouped(n: usize) -> String {
 /// A file name shortened before its end, so that the extension and a number
 /// in front of it ("part 12.zip") stay readable.
 pub fn fit_name(painter: &egui::Painter, name: &str, font: &FontId, max_w: f32) -> String {
-    let width = |s: &str| painter.layout_no_wrap(s.to_owned(), font.clone(), Color32::WHITE).size().x;
+    let width = |s: &str| painter.lay(s.to_owned(), font.clone(), Color32::WHITE).size().x;
     if max_w <= 0.0 || width(name) <= max_w {
         return if max_w <= 0.0 { String::new() } else { name.to_owned() };
     }
@@ -1345,7 +1512,7 @@ pub fn brief_name(name: &str) -> String {
 /// `text` shortened in the middle ("C:\Users\…\Downloads\file.iso") so both
 /// ends stay readable: the drive and the file name of a path.
 pub fn elide_middle(painter: &egui::Painter, text: &str, font: &FontId, max_w: f32) -> String {
-    let width = |s: &str| painter.layout_no_wrap(s.to_owned(), font.clone(), Color32::WHITE).size().x;
+    let width = |s: &str| painter.lay(s.to_owned(), font.clone(), Color32::WHITE).size().x;
     if width(text) <= max_w {
         return text.to_owned();
     }
@@ -1393,12 +1560,12 @@ pub fn file_row(ui: &mut Ui, path: &std::path::Path, p: &Palette, trailing: impl
             let name =
                 path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
             let name = fit_text(painter, &name, &name_font, rect.width() * 0.62);
-            let g = painter.text(rect.left_center(), Align2::LEFT_CENTER, name, name_font, p.text);
+            let g = painter.say(rect.left_center(), Align2::LEFT_CENTER, name, name_font, p.text);
             if let Some(dir) = path.parent().map(|d| d.display().to_string()) {
                 let room = rect.right() - g.right() - 12.0;
                 if room > 40.0 {
                     let dir = elide_middle(painter, &dir, &dir_font, room);
-                    painter.text(
+                    painter.say(
                         pos2(g.right() + 12.0, rect.center().y),
                         Align2::LEFT_CENTER,
                         dir,
@@ -1407,7 +1574,7 @@ pub fn file_row(ui: &mut Ui, path: &std::path::Path, p: &Palette, trailing: impl
                     );
                 }
             }
-            response.on_hover_text(path.display().to_string());
+            response.tip(path.display().to_string());
         },
         trailing,
     );
@@ -1419,10 +1586,10 @@ pub fn path_label(ui: &mut Ui, path: &str, size: f32, color: Color32) -> Respons
     let font = FontId::proportional(size);
     let width = ui.available_width().max(40.0);
     let text = elide_middle(ui.painter(), path, &font, width);
-    let galley = ui.painter().layout_no_wrap(text, font, color);
+    let galley = ui.painter().lay(text, font, color);
     let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x, galley.size().y), Sense::hover());
     ui.painter().galley(rect.min, galley, color);
-    response.on_hover_text(path)
+    response.tip(path)
 }
 
 /// A name fit for a list: the server gave none ("download"), so say where it came from.
@@ -1432,5 +1599,22 @@ pub fn display_name(file_name: &str, url: &str) -> String {
         if host.is_empty() { "Unnamed file".to_owned() } else { format!("Unnamed file from {host}") }
     } else {
         file_name.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn amounts_take_the_unit_beside_them() {
+        assert_eq!(amount_of("2", 1 << 20), Some(2 << 20));
+        assert_eq!(amount_of("1,5", 1 << 20), Some(3 << 19));
+        assert_eq!(amount_of("500k", 1 << 20), Some(500 << 10));
+        assert_eq!(amount_of("", 1 << 20), Some(0));
+        assert_eq!(amount_of("fast", 1 << 20), None);
+        assert_eq!(amount_of("-1", 1 << 20), None);
+        assert_eq!(short_number(1.50), "1.5");
+        assert_eq!(short_number(20.0), "20");
     }
 }

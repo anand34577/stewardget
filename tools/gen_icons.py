@@ -1,7 +1,7 @@
 """Renders the Downweave logo and every icon derived from it.
 
 The mark is a download arrow made of three parallel strips: one file, fetched
-over several connections at once. It is flat white on flat teal, like the app.
+over several connections at once. It is flat white on flat blue, like the app.
 
 Requires Pillow (`pip install pillow`); maintainers only, the outputs are
 committed:
@@ -20,7 +20,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-FILL = (11, 117, 105)  # the default accent's button colour (`accent_fill` in theme.rs)
+FILL = (29, 95, 214)  # the default accent's button colour (`accent_fill` in theme.rs)
 
 # Everything below is in units of a 1024 canvas.
 TILE = (40, 230)  # margin, corner radius

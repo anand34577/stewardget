@@ -427,7 +427,7 @@ Or, for clients that speak HTTP: http://127.0.0.1:{}/mcp  with header  Authoriza
         } else {
             eprintln!(
                 "
-MCP is switched off. Turn it on in Downweave's Settings › AI & automation first."
+MCP is switched off. Turn it on in Downweave's Settings › Video & AI first."
             );
         }
         return Ok(());

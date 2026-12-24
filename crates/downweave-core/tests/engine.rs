@@ -59,9 +59,13 @@ fn payload(len: usize) -> Vec<u8> {
 }
 
 async fn serve(len: usize, opts: ServerOpts) -> Server {
+    serve_data(payload(len), opts).await
+}
+
+async fn serve_data(data: Vec<u8>, opts: ServerOpts) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let data = Arc::new(payload(len));
+    let data = Arc::new(data);
     let counter = Arc::new(AtomicUsize::new(0));
     let ranged = Arc::new(AtomicUsize::new(0));
     let open = Arc::new(AtomicUsize::new(0));
@@ -1740,4 +1744,317 @@ async fn a_web_page_sent_instead_of_the_file_is_not_saved_as_the_file() {
     // A page that was asked for is still saved.
     let page = engine.add(NewDownload::new(format!("http://127.0.0.1:{port}/about.html"))).unwrap();
     assert_eq!(wait_for(&engine, page, Status::Completed, 30).await, Status::Completed);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_site_remembers_the_folder_chosen_last() {
+    let server = serve(1024, ServerOpts::default()).await;
+    let dir = temp_dir("site-folder");
+    let engine = Engine::start(EngineOptions::in_memory().with_config(config(&dir))).unwrap();
+    assert_eq!(engine.last_folder_for(&server.url), None);
+
+    let id = engine.add(NewDownload::new(&server.url)).unwrap();
+    assert_eq!(wait_for(&engine, id, Status::Completed, 20).await, Status::Completed);
+    assert_eq!(engine.last_folder_for(&server.url), None, "the usual folder is nothing to offer");
+
+    let chosen = dir.join("course");
+    let mut new = NewDownload::new(&server.url);
+    new.options.directory = Some(chosen.clone());
+    let id = engine.add(new).unwrap();
+    assert_eq!(wait_for(&engine, id, Status::Completed, 20).await, Status::Completed);
+    assert_eq!(engine.last_folder_for(&server.url), Some(chosen));
+    assert_eq!(engine.last_folder_for("https://other.example/x"), None);
+}
+
+/// A ZIP with a small text, a big packed file and a big stored one.
+fn sample_zip(big: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, options, data) in [
+        ("readme.txt", zip::write::SimpleFileOptions::default(), &b"hello"[..]),
+        ("data/first.bin", stored, big),
+        ("data/second.bin", zip::write::SimpleFileOptions::default(), big),
+        ("last.txt", stored, b"bye"),
+    ] {
+        w.start_file(name, options).unwrap();
+        w.write_all(data).unwrap();
+    }
+    w.finish().unwrap().into_inner()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn single_files_come_out_of_a_zip_on_a_server() {
+    let dir = temp_dir("peek");
+    let big = payload(5 << 20);
+    let server = serve_data(sample_zip(&big), ServerOpts { ranges: true, flaky_every: 5, ..Default::default() }).await;
+    let engine = Engine::start(EngineOptions::in_memory().with_config(config(&dir))).unwrap();
+    let zip = engine.peek_zip(&server.url, &DownloadOptions::default()).await.unwrap();
+    assert_eq!(
+        zip.entries.iter().map(|e| &*e.name).collect::<Vec<_>>(),
+        ["readme.txt", "data/first.bin", "data/second.bin", "last.txt"]
+    );
+    let progress = Arc::new(downweave_core::Progress::default());
+    let one = engine.take_from_zip(&zip, &[2], &dir, Arc::clone(&progress)).await.unwrap();
+    assert_eq!(one, [dir.join("second.bin")]);
+    assert!(std::fs::read(&one[0]).unwrap() == big);
+    assert!(progress.total() < 6 << 20, "only that file was fetched");
+    assert_eq!(progress.done(), progress.total());
+    let several = engine.take_from_zip(&zip, &[3, 1, 0], &dir, Arc::default()).await.unwrap();
+    let folder = dir.join("test file");
+    assert_eq!(several, [folder.join("readme.txt"), folder.join("data").join("first.bin"), folder.join("last.txt")]);
+    assert!(std::fs::read(&several[1]).unwrap() == big);
+
+    // Not a ZIP, and a server without ranges, are told apart from an error on the way.
+    let other = serve(100_000, ServerOpts { ranges: true, ..Default::default() }).await;
+    let refused = engine.peek_zip(&other.url, &DownloadOptions::default()).await.unwrap_err();
+    assert!(refused.to_string().contains("not a ZIP"), "{refused}");
+    let whole = serve_data(sample_zip(b"x"), ServerOpts::default()).await;
+    let refused = engine.peek_zip(&whole.url, &DownloadOptions::default()).await.unwrap_err();
+    assert!(refused.to_string().contains("whole file"), "{refused}");
+    // Stopping leaves no half-written file.
+    let stopped = Arc::new(downweave_core::Progress::default());
+    stopped.cancel();
+    let into = dir.join("stopped");
+    std::fs::create_dir_all(&into).unwrap();
+    assert!(engine.take_from_zip(&zip, &[1], &into, stopped).await.is_err());
+    assert_eq!(std::fs::read_dir(&into).unwrap().count(), 0);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unfinished_download_goes_on_from_another_computer() {
+    let (office, home, usb) = (temp_dir("office"), temp_dir("home"), temp_dir("usb"));
+    let server = serve(6 << 20, ServerOpts { ranges: true, throttle: 1 << 20, ..Default::default() }).await;
+    let engine = Engine::start(EngineOptions::in_memory().with_config(config(&office))).unwrap();
+    let options = DownloadOptions { headers: vec![("Cookie".into(), "secret=1".into())], ..DownloadOptions::default() };
+    let id = engine.add(NewDownload { url: server.url.clone(), options, ..Default::default() }).unwrap();
+    while engine.download(id).unwrap().downloaded < 2 << 20 {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let packed = usb.join("test file.bin.downweave");
+    engine.carry_out(id, &packed, Arc::default()).await.unwrap();
+    assert_eq!(engine.download(id).unwrap().status, Status::Paused, "it stays here too, paused");
+    let seen = downweave_core::peek_carried(&packed).unwrap();
+    assert!(seen.downloaded >= 1 << 20 && seen.signed_in);
+    assert!(std::fs::metadata(&packed).unwrap().len() < seen.downloaded + 4096);
+    let head = std::fs::read(&packed).unwrap()[..1000].to_vec();
+    assert!(!String::from_utf8_lossy(&head).contains("secret=1"), "cookies stay behind");
+
+    let other = Engine::start(EngineOptions::in_memory().with_config(config(&home))).unwrap();
+    let id = other.carry_in(&packed, &home, true, Arc::default()).await.unwrap();
+    let view = other.download(id).unwrap();
+    assert_eq!((view.status, view.downloaded, view.total), (Status::Paused, seen.downloaded, Some(6 << 20)));
+    other.resume(id).unwrap();
+    assert_eq!(wait_for(&other, id, Status::Completed, 30).await, Status::Completed);
+    assert!(std::fs::read(home.join("test file.bin")).unwrap() == *server.data);
+    assert!(other.snapshot().stats.total_bytes < (6 << 20) - seen.downloaded + 700_000, "the rest only");
+    for dir in [office, home, usb] {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+/// One request on a connection of its own; the raw answer, split into head and body.
+async fn fetch(address: &str, path: &str, head: &str) -> (String, Vec<u8>) {
+    let mut sock = TcpStream::connect(address).await.unwrap();
+    let ask = format!("GET {path} HTTP/1.1\r\nhost: {address}\r\n{head}\r\n");
+    sock.write_all(ask.as_bytes()).await.unwrap();
+    let mut all = Vec::new();
+    sock.read_to_end(&mut all).await.unwrap();
+    let split = all.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    (String::from_utf8_lossy(&all[..split]).to_ascii_lowercase(), all.split_off(split + 4))
+}
+
+fn address_and_path(url: &str) -> (&str, &str) {
+    let rest = url.strip_prefix("http://").unwrap();
+    rest.split_at(rest.find('/').unwrap_or(rest.len()))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_plays_while_it_arrives_and_skipping_ahead_comes_first() {
+    let dir = temp_dir("play");
+    let len = 40 << 20;
+    let server = serve(len, ServerOpts { ranges: true, throttle: 1 << 20, ..Default::default() }).await;
+    let engine = Engine::start(EngineOptions::in_memory().with_config(config(&dir))).unwrap();
+    let id = engine.add(NewDownload::new(&server.url)).unwrap();
+    // Asked for before the download even began.
+    let links = engine.play(id).unwrap();
+    let (address, path) = address_and_path(&links.file);
+    let (head, body) = fetch(address, path, "range: bytes=0-299999\r\n").await;
+    assert!(head.contains("206") && head.contains(&format!("content-range: bytes 0-299999/{len}")), "{head}");
+    assert!(body == server.data[..300_000]);
+    // The end, where many videos keep their index, long before the download gets there.
+    let started = std::time::Instant::now();
+    let from = len - 1_500_000;
+    let (_, body) = fetch(address, path, &format!("range: bytes={from}-\r\n")).await;
+    assert!(body == server.data[from..]);
+    // Then the middle, in order.
+    let middle = len / 2 + 12_345;
+    let (_, body) = fetch(address, path, &format!("range: bytes={middle}-{}\r\n", middle + 2_999_999)).await;
+    assert!(body == server.data[middle..middle + 3_000_000]);
+    assert!(started.elapsed() < Duration::from_secs(8), "took {:?}", started.elapsed());
+    let view = engine.download(id).unwrap();
+    assert_ne!(view.status, Status::Completed, "it was still downloading");
+
+    // Other pages and guessed keys get nothing.
+    let (head, _) = fetch(address, "/play/0123456789abcdef0123456789abcdef/file.bin", "").await;
+    assert!(head.contains("404"), "{head}");
+    let mut sock = TcpStream::connect(address).await.unwrap();
+    sock.write_all(format!("GET {path} HTTP/1.1\r\nhost: evil.example\r\n\r\n").as_bytes()).await.unwrap();
+    let mut answer = String::new();
+    sock.read_to_string(&mut answer).await.unwrap();
+    assert!(answer.contains("403"), "{answer}");
+
+    // The jumps neither lost nor doubled a byte of the download itself, and a
+    // player that is still reading gets the rest across the final rename.
+    let (address, path) = (address.to_owned(), path.to_owned());
+    let whole = tokio::spawn(async move { fetch(&address, &path, "").await.1 });
+    assert_eq!(wait_for(&engine, id, Status::Completed, 60).await, Status::Completed);
+    let done = engine.download(id).unwrap();
+    assert!(std::fs::read(&done.path).unwrap() == *server.data);
+    assert!(whole.await.unwrap() == *server.data);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_gets_only_the_offered_files_and_only_with_the_link_or_code() {
+    let dir = temp_dir("phone");
+    let data = payload(700_000);
+    std::fs::write(dir.join("gâteau photo.jpg"), &data).unwrap();
+    std::fs::write(dir.join("private.txt"), b"private").unwrap();
+    let engine = Engine::start(EngineOptions::in_memory().with_config(config(&dir))).unwrap();
+    let here = "127.0.0.1".parse().unwrap();
+    let share = engine.share_files(&[dir.join("gâteau photo.jpg")], here).unwrap();
+    let link = share.link();
+    let (address, path) = address_and_path(&link);
+    assert!(!share.visited());
+    let (head, page) = fetch(address, path, "").await;
+    let page = String::from_utf8(page).unwrap();
+    assert!(head.contains("200 ok") && page.contains("gâteau photo.jpg"));
+    let start = page.find("href='").unwrap() + 6;
+    let file = &page[start..start + page[start..].find('\'').unwrap()];
+    let (head, body) = fetch(address, &format!("{path}{file}"), "").await;
+    assert!(body == data && head.contains("attachment") && head.contains("image/jpeg"), "{head}");
+    assert!(share.visited() && share.files()[0].sent() == data.len() as u64);
+    // A phone that lost the connection continues.
+    let (_, rest) = fetch(address, &format!("{path}{file}"), "range: bytes=600000-\r\n").await;
+    assert!(rest == data[600_000..]);
+    for wrong in ["1/x", "../private.txt", "0/../../private.txt", "99999999999999999999/x"] {
+        let (head, body) = fetch(address, &format!("{path}{wrong}"), "").await;
+        assert!(!body.windows(7).any(|w| w == b"private"), "{wrong}: {head}");
+    }
+    // Without the link: the code, and not many tries.
+    let (_, page) = fetch(address, "/", "").await;
+    assert!(String::from_utf8(page).unwrap().contains("6-digit"));
+    let (head, _) = fetch(address, &format!("/?code={}", share.code()), "").await;
+    assert!(head.contains("303") && head.contains(path), "{head}");
+    for _ in 0..8 {
+        fetch(address, "/?code=nope", "").await;
+    }
+    let (head, _) = fetch(address, &format!("/?code={}", share.code()), "").await;
+    assert!(head.contains("404"), "{head}");
+    // Over when the window closes; never offered to the internet.
+    let address = address.to_owned();
+    drop(share);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(TcpStream::connect(&address).await.is_err());
+    assert!(engine.share_files(&[dir.join("private.txt")], "8.8.8.8".parse().unwrap()).is_err());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_broken_parts_of_a_file_are_fetched_again() {
+    use downweave_core::{RepairGuide, RepairMethod};
+    let dir = temp_dir("repair");
+    let server = serve(9_500_000, ServerOpts { ranges: true, ..Default::default() }).await;
+    let engine = Engine::start(EngineOptions::in_memory().with_config(config(&dir))).unwrap();
+    let file = dir.join("test file.bin");
+    let damage = |at: &[usize], len: usize| {
+        let mut bad = server.data[..len].to_vec();
+        for &i in at {
+            bad[i] ^= 0xFF;
+        }
+        std::fs::write(&file, bad).unwrap();
+    };
+    let list = dir.join("list.meta4");
+    let sums: String = server
+        .data
+        .chunks(1 << 20)
+        .map(|c| {
+            let piece = dir.join("piece");
+            std::fs::write(&piece, c).unwrap();
+            format!("<hash>{}</hash>", downweave_core::hash_file(HashAlgo::Sha1, &piece).unwrap())
+        })
+        .collect();
+    std::fs::write(
+        &list,
+        format!("<metalink><file name='test file.bin'><size>9500000</size><pieces length='1048576' type='sha-1'>{sums}</pieces><url>{}</url></file></metalink>", server.url),
+    )
+    .unwrap();
+
+    // Two broken bytes and a missing end: three of ten parts.
+    damage(&[10, 3_000_000], 9_450_000);
+    let guide = RepairGuide { list: Some(list), ..Default::default() };
+    let found = engine.check_file(&file, guide.clone(), Arc::default()).await.unwrap();
+    assert_eq!((found.method, found.broken, found.parts), (RepairMethod::List, 3, 10));
+    assert!(found.damaged < 3 << 20);
+    let report = engine.repair_file(&found, Arc::default()).await.unwrap();
+    assert_eq!((report.fixed, report.failed, report.fetched), (3, 0, found.damaged));
+    assert!(std::fs::read(&file).unwrap() == *server.data);
+    assert_eq!(engine.check_file(&file, guide.clone(), Arc::default()).await.unwrap().broken, 0);
+
+    // A source with something else is not written into the file.
+    damage(&[5_000_000], 9_500_000);
+    let before = std::fs::read(&file).unwrap();
+    let mut wrong = server.data.to_vec();
+    wrong.rotate_left(1);
+    let other = serve_data(wrong, ServerOpts { ranges: true, ..Default::default() }).await;
+    let link = Some((other.url.clone(), DownloadOptions::default()));
+    let found = engine.check_file(&file, RepairGuide { link, ..guide }, Arc::default()).await.unwrap();
+    let report = engine.repair_file(&found, Arc::default()).await.unwrap();
+    assert_eq!((report.fixed, report.failed), (0, 1));
+    assert!(std::fs::read(&file).unwrap() == before);
+
+    // With just the link, only a missing end can be found.
+    let link = RepairGuide { link: Some((server.url.clone(), DownloadOptions::default())), ..Default::default() };
+    assert!(engine.check_file(&file, link.clone(), Arc::default()).await.is_err());
+    damage(&[], 4_000_000);
+    let found = engine.check_file(&file, link, Arc::default()).await.unwrap();
+    assert_eq!((found.method, found.damaged), (RepairMethod::Length, 5_500_000));
+    engine.repair_file(&found, Arc::default()).await.unwrap();
+    assert!(std::fs::read(&file).unwrap() == *server.data);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_damaged_zip_is_repaired_by_its_own_checksums() {
+    use downweave_core::{RepairGuide, RepairMethod};
+    let dir = temp_dir("repair-zip");
+    let good = sample_zip(&payload(2 << 20));
+    let server = serve_data(good.clone(), ServerOpts { ranges: true, ..Default::default() }).await;
+    let engine = Engine::start(EngineOptions::in_memory().with_config(config(&dir))).unwrap();
+    let file = dir.join("photos.zip");
+    let guide = RepairGuide { link: Some((server.url.clone(), DownloadOptions::default())), ..Default::default() };
+    let mut bad = good.clone();
+    bad[1_000_000] ^= 1;
+    std::fs::write(&file, &bad).unwrap();
+    // The damage is found even without the link; fixing it needs one.
+    let found = engine.check_file(&file, RepairGuide::default(), Arc::default()).await.unwrap();
+    assert_eq!((found.method, found.broken, found.parts), (RepairMethod::Zip, 1, 4));
+    assert!(engine.repair_file(&found, Arc::default()).await.is_err());
+    let found = engine.check_file(&file, guide.clone(), Arc::default()).await.unwrap();
+    let report = engine.repair_file(&found, Arc::default()).await.unwrap();
+    assert!(report.fixed == 1 && report.fetched < 3 << 20);
+    assert!(std::fs::read(&file).unwrap() == good);
+    // Cut off: the table of contents comes from the server.
+    std::fs::write(&file, &good[..good.len() / 2 + 500_000]).unwrap();
+    assert!(engine.check_file(&file, RepairGuide::default(), Arc::default()).await.is_err());
+    let found = engine.check_file(&file, guide, Arc::default()).await.unwrap();
+    assert_eq!(found.broken, 3, "the second big file, the last text and the table");
+    engine.repair_file(&found, Arc::default()).await.unwrap();
+    assert!(std::fs::read(&file).unwrap() == good);
+    let left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert!(!left.iter().any(|n| n.to_string_lossy().contains("repair")), "no spare file is left: {left:?}");
+    println!("{left:?}");
+    let _ = std::fs::remove_dir_all(dir);
 }

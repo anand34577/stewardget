@@ -10,12 +10,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use downweave_core::util::format_bytes;
-use egui::{Align, CornerRadius, Frame, Layout, Margin, RichText, Ui, ViewportId, vec2};
+use egui::{Align, CornerRadius, Frame, Layout, Margin, Ui, ViewportId, vec2};
 
+use crate::lang::{Hint, RichText, Say, Tip};
 use crate::table::free_space;
 use downweave_core::{Category, Config, ExistingFile, LinkInfo, MAIN_QUEUE, NewDownload, QueueId, Status};
 
-use crate::app::{DownweaveApp, ListFilter, Page, capitalize};
+use crate::app::{DownweaveApp, ListFilter, Page};
 use crate::icons::Icon;
 use crate::theme::{self, Palette};
 use crate::widgets::{self, ButtonKind};
@@ -42,6 +43,9 @@ struct Item {
     known: bool,
 }
 
+/// Width of the window for a single download: room for the check box beside the buttons.
+const WIDTH: f32 = 480.0;
+
 pub struct CaptureWindow {
     items: Vec<Item>,
     dir: String,
@@ -55,11 +59,17 @@ pub struct CaptureWindow {
     search: String,
     check: Option<Check>,
     error: Option<String>,
+    /// Stop showing this window for browser downloads.
+    dont_ask: bool,
     /// Content height of the last frame, to fit the window to it.
     height: f32,
+    /// Height of what is under the list of links, as last drawn.
+    below: f32,
     focus_pending: bool,
     /// "Show it" on the download already in the list.
     show_existing: Option<downweave_core::DownloadId>,
+    /// "Look inside" a ZIP: list its files in the main window instead.
+    look_inside: bool,
     /// What to do when a file by this name is already in the folder; `None` = the setting's choice.
     existing: Option<ExistingFile>,
     /// "Open existing": show this file and cancel.
@@ -93,9 +103,12 @@ impl CaptureWindow {
             search: String::new(),
             check: None,
             error: None,
+            dont_ask: false,
             height: 0.0,
+            below: 170.0,
             focus_pending: true,
             show_existing: None,
+            look_inside: false,
             existing: None,
             reveal_existing: None,
             pos: None,
@@ -119,7 +132,8 @@ impl CaptureWindow {
             let (engine, url, options, slot) =
                 (app.engine.clone(), item.new.url.clone(), item.new.options.clone(), Arc::clone(&check));
             app.runtime.spawn(async move {
-                let result = engine.check_link(&url, &options).await.map_err(|e| capitalize(&e.to_string()));
+                let result =
+                    engine.check_link(&url, &options).await.map_err(|e| crate::table::plain_error(&e.to_string()));
                 *slot.lock_ok() = Some(result);
             });
             window.check = Some(check);
@@ -214,14 +228,14 @@ impl DownweaveApp {
         let id = ViewportId::from_hash_of("downweave-new-download");
         let single = w.single();
         let own_bar = self.custom_frame;
-        let width = if single { crate::progress::WIDTH } else { 540.0 };
+        let width = if single { WIDTH } else { 540.0 };
         let waiting: usize = self.inbox.lock_ok().iter().map(Vec::len).sum();
         let title = if single { "New download" } else { "New downloads" };
         let height = if single { w.height.max(MIN_HEIGHT) } else { LIST_HEIGHT };
         let pos = *w.pos.get_or_insert_with(|| crate::app::screen_spot(ctx, vec2(width, height), 0));
         let builder = egui::ViewportBuilder::default()
             .with_position(pos)
-            .with_title(format!("{title} – Downweave"))
+            .with_title(format!("{} – Downweave", crate::lang::tr(title)))
             .with_app_id("dev.downweave.Downweave")
             .with_decorations(!own_bar)
             // A single download fits its content; the list has a fixed start size and can be resized.
@@ -254,11 +268,13 @@ impl DownweaveApp {
                         header(ui, &p, Icon::Layers, title, waiting);
                         self.list_body(ui, &mut w);
                     }
+                    let top = ui.min_rect().bottom();
                     self.common_fields(ui, &mut w);
                     if let Some(e) = &w.error {
                         crate::dialogs::problem(ui, &p, e);
                     }
-                    decision = footer(ui, &p, &w, waiting).or(decision);
+                    decision = footer(ui, &p, &mut w, waiting).or(decision);
+                    w.below = ui.min_rect().bottom() - top;
                 })
             });
             if class == egui::ViewportClass::Immediate && !single {
@@ -273,11 +289,14 @@ impl DownweaveApp {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::InnerSize(vec2(width, wanted)));
                 }
             }
+            // Enter on a focused button presses that button and nothing else.
+            let focused = ui.memory(|m| m.focused().is_some());
             ui.input(|i| {
                 if i.viewport().close_requested() || i.key_pressed(egui::Key::Escape) {
                     decision = Some(Decision::Cancel);
                 } else if i.key_pressed(egui::Key::Enter)
                     && !i.modifiers.shift
+                    && !focused
                     && single
                     && w.opened.elapsed() > Duration::from_millis(600)
                 {
@@ -293,6 +312,13 @@ impl DownweaveApp {
             let _ = downweave_core::util::reveal_in_file_manager(&path);
             decision = Some(Decision::Cancel);
         }
+        if w.look_inside
+            && let Some(item) = w.items.first()
+        {
+            self.open_zip(item.new.url.clone(), item.new.options.clone());
+            self.show_window(ctx);
+            decision = Some(Decision::Cancel);
+        }
         if let Some(id) = w.show_existing.take() {
             // Its progress window, or "Download complete" if it is done.
             self.open_progress(id);
@@ -301,21 +327,17 @@ impl DownweaveApp {
         match decision {
             None => self.capture = Some(w),
             Some(Decision::Cancel) => {}
-            Some(Decision::DontAsk) => {
-                let mut config = self.engine.config();
-                config.capture_dialog = false;
-                let r = self.engine.update_config(config);
-                self.report(r);
-                if let Some(draft) = &mut self.settings_draft {
-                    draft.capture_dialog = false;
-                }
-                self.accept(&mut w, false);
-                if w.error.is_some() {
-                    self.capture = Some(w);
-                }
-            }
             Some(Decision::Add { later }) => {
                 self.accept(&mut w, later);
+                if w.dont_ask && w.error.is_none() {
+                    let mut config = self.engine.config();
+                    config.capture_dialog = false;
+                    let r = self.engine.update_config(config);
+                    self.report(r);
+                    if let Some(draft) = &mut self.settings_draft {
+                        draft.capture_dialog = false;
+                    }
+                }
                 if w.error.is_some() {
                     self.capture = Some(w);
                 }
@@ -344,7 +366,8 @@ impl DownweaveApp {
         }
         let name = w.effective_name();
         widgets::form_row_w(ui, LABEL_W, "Save as", &p, |ui| {
-            let r = ui.add(widgets::input(&mut w.name).hint_text(name.clone()).desired_width(f32::INFINITY));
+            let width = ui.available_width();
+            let r = widgets::ending_input(ui, &mut w.name, &name, width, &p);
             if r.changed() {
                 w.named = true;
                 if !w.dir_chosen {
@@ -361,11 +384,23 @@ impl DownweaveApp {
                 link_status(ui, &p, &check);
                 if waiting > 0 {
                     widgets::status(ui, &format!("+{waiting} waiting"), p.accent, &p)
-                        .on_hover_text("More downloads from the browser are waiting for this window");
+                        .tip("More downloads from the browser are waiting for this window");
                 }
-                let url = &w.items[0].new.url;
-                ui.add(egui::Label::new(RichText::new(host_of(url)).size(12.0).color(p.text_dim)).truncate())
-                    .on_hover_text(url);
+                let zip = matches!(&check, Some(Ok(info)) if info.resumable && crate::extras::is_zip(&info.file_name));
+                if zip
+                    && ui
+                        .link(RichText::new("Look inside").size(12.0).color(p.accent))
+                        .tip("See the files in this ZIP and take only the ones you need")
+                        .clicked()
+                {
+                    w.look_inside = true;
+                }
+                // A problem needs the line for itself.
+                if !matches!(check, Some(Err(_))) {
+                    let url = &w.items[0].new.url;
+                    ui.add(egui::Label::new(RichText::new(host_of(url)).size(12.0).color(p.text_dim)).truncate())
+                        .tip(url);
+                }
             });
         });
         let conflict = w.conflict(self);
@@ -385,7 +420,7 @@ impl DownweaveApp {
                 // Wraps to a second line when the window is too narrow for both.
                 ui.horizontal_wrapped(|ui| {
                     if widgets::button(ui, ButtonKind::Ghost, Some(Icon::FolderOpen), "Open existing", true, &p)
-                        .on_hover_text("Show the file in its folder and cancel this download")
+                        .tip("Show the file in its folder and cancel this download")
                         .clicked()
                     {
                         w.reveal_existing = Some(path.clone());
@@ -416,7 +451,7 @@ impl DownweaveApp {
                 widgets::icon(ui, Icon::Info, 13.0, p.yellow);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if widgets::button(ui, ButtonKind::Tool, Some(Icon::Eye), "Show it", true, &p)
-                        .on_hover_text("Open the download already in your list instead")
+                        .tip("Open the download already in your list instead")
                         .clicked()
                     {
                         w.show_existing = Some(d.id);
@@ -474,7 +509,7 @@ impl DownweaveApp {
         });
         ui.horizontal(|ui| {
             let field_w = (ui.available_width() - 150.0).clamp(100.0, 260.0);
-            ui.add(widgets::input(&mut w.search).hint_text("Filter by name or link").desired_width(field_w));
+            ui.add(widgets::input(&mut w.search).hint("Filter by name or link").desired_width(field_w));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // Both act on the links the filter shows.
                 let search = w.search.clone();
@@ -496,8 +531,8 @@ impl DownweaveApp {
             .inner_margin(Margin::symmetric(4, 4))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                // Leave room for the folder, queue and buttons below.
-                let height = (ui.available_height() - 190.0).max(ROW_H * 3.0);
+                // Leave room for the folder, queue and buttons below, and the frame around the list.
+                let height = (ui.available_height() - w.below - 24.0).max(ROW_H * 3.0);
                 egui::ScrollArea::vertical().max_height(height).auto_shrink([false, true]).show_rows(
                     ui,
                     ROW_H,
@@ -515,7 +550,7 @@ impl DownweaveApp {
                                             egui::Label::new(RichText::new(&item.name).size(13.0).color(p.text))
                                                 .truncate(),
                                         )
-                                        .on_hover_text(&item.new.url);
+                                        .tip(&item.new.url);
                                     },
                                     |ui| {
                                         if item.known {
@@ -542,6 +577,13 @@ impl DownweaveApp {
                 w.dir_chosen = true;
             }
         });
+        if !w.dir_chosen
+            && let Some(url) = w.items.first().map(|i| i.new.url.clone())
+            && let Some(folder) = self.site_folder_offer(ui, &url, &w.dir, LABEL_W)
+        {
+            w.dir = folder;
+            w.dir_chosen = true;
+        }
         let size = if w.single() {
             match w.checked() {
                 Some(Ok(info)) => info.size,
@@ -553,16 +595,16 @@ impl DownweaveApp {
         widgets::form_row_w(ui, LABEL_W, "Queue", &p, |ui| {
             widgets::dropdown(&p, "capture-queue")
                 .width(crate::dialogs::SHORT_FIELD)
-                .selected_text(config.queue(w.queue).name.clone())
+                .selected_text(crate::lang::own(&config.queue(w.queue).name))
                 .show_ui(ui, |ui| {
                     for q in &config.queues {
-                        ui.selectable_value(&mut w.queue, q.id, &q.name);
+                        ui.selectable_value(&mut w.queue, q.id, crate::lang::own(&q.name));
                     }
                 });
             if let Some(free) = free_space(std::path::Path::new(w.dir.trim())) {
                 let short = size.is_some_and(|s| s > free);
                 let text = match size {
-                    Some(s) if short => format!("Only {} free, {} needed", format_bytes(free), format_bytes(s)),
+                    Some(_) if short => format!("Not enough space, {} free", format_bytes(free)),
                     _ => format!("{} free", format_bytes(free)),
                 };
                 widgets::icon(ui, Icon::Drive, 13.0, if short { p.red } else { p.text_dim });
@@ -608,11 +650,13 @@ impl DownweaveApp {
             match self.engine.add(new) {
                 Ok(id) => ids.push(id),
                 Err(e) => {
-                    w.error = Some(capitalize(&e.to_string()));
+                    w.error = Some(crate::table::plain_error(&e.to_string()));
                     return;
                 }
             }
         }
+        // The browser has let go of these: they must survive a crash from here on.
+        self.engine.save_now();
         if w.dir_chosen {
             let mut config = self.engine.config();
             config.remember_dir(dir);
@@ -642,11 +686,7 @@ impl DownweaveApp {
 
 #[derive(Clone, Copy)]
 enum Decision {
-    Add {
-        later: bool,
-    },
-    /// Add, and stop asking for browser downloads.
-    DontAsk,
+    Add { later: bool },
     Cancel,
 }
 
@@ -662,19 +702,16 @@ fn link_status(ui: &mut Ui, p: &Palette, check: &Option<Result<LinkInfo, String>
             ui.label(RichText::new(size).size(12.0).color(p.text_dim));
             if info.resumable {
                 widgets::status(ui, "Resumable", p.green, p)
-                    .on_hover_text("Pausing keeps the progress, and it downloads over several connections.");
+                    .tip("Pausing keeps the progress, and it downloads over several connections.");
             } else {
-                widgets::status(ui, "No resume support", p.yellow, p).on_hover_text(
-                    "The server doesn't support byte ranges: one connection, and pausing restarts from zero.",
-                );
+                widgets::status(ui, "No resume support", p.yellow, p)
+                    .tip("The server doesn't support byte ranges: one connection, and pausing restarts from zero.");
             }
         }
         Some(Err(e)) => {
             widgets::icon(ui, Icon::Warning, 13.0, p.yellow);
-            ui.add(
-                egui::Label::new(RichText::new(format!("Couldn't check the link: {e}")).size(12.0).color(p.text_dim))
-                    .truncate(),
-            );
+            ui.add(egui::Label::new(RichText::new(e).size(12.0).color(p.yellow)).truncate())
+                .tip(format!("The link was checked and doesn't seem to work: {e}"));
         }
     }
 }
@@ -691,39 +728,31 @@ fn header(ui: &mut Ui, p: &Palette, icon: Icon, text: &str, waiting: usize) {
     });
 }
 
-fn footer(ui: &mut Ui, p: &Palette, w: &CaptureWindow, waiting: usize) -> Option<Decision> {
+fn footer(ui: &mut Ui, p: &Palette, w: &mut CaptureWindow, waiting: usize) -> Option<Decision> {
     let mut decision = None;
     let n = w.items.iter().filter(|i| i.selected).count();
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        let r = ui
-            .add(
-                egui::Label::new(RichText::new("Don't ask again").size(12.0).color(p.text_dim).underline())
-                    .sense(egui::Sense::click()),
-            )
-            .on_hover_text(
-                "Start browser downloads right away, without this window. Turn it back on in Settings › General.",
-            )
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        if r.clicked() && n > 0 {
-            decision = Some(Decision::DontAsk);
-        }
+        // Takes effect with Download, not on its own.
+        widgets::checkbox(ui, &mut w.dont_ask, "Don't ask again", p).tip(
+            "From now on, browser downloads start right away, without this window. Turn it back on in Settings \u{203a} General.",
+        );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let label = if w.single() || n <= 1 { "Download".to_owned() } else { format!("Download {n}") };
             if widgets::button(ui, ButtonKind::Primary, Some(Icon::Download), &label, n > 0, p)
-                .on_hover_text("Start now (Enter)")
+                .tip("Start now (Enter)")
                 .clicked()
             {
                 decision = Some(Decision::Add { later: false });
             }
             if widgets::button(ui, ButtonKind::Ghost, Some(Icon::Clock), "Later", n > 0, p)
-                .on_hover_text("Add to the queue paused. It starts when you start the queue, or at its scheduled time.")
+                .tip("Add to the queue paused. It starts when you start the queue, or at its scheduled time.")
                 .clicked()
             {
                 decision = Some(Decision::Add { later: true });
             }
             let cancel = if waiting > 0 { "Skip" } else { "Cancel" };
-            if widgets::button(ui, ButtonKind::Ghost, None, cancel, true, p).on_hover_text("Esc").clicked() {
+            if widgets::button(ui, ButtonKind::Ghost, None, cancel, true, p).tip("Esc").clicked() {
                 decision = Some(Decision::Cancel);
             }
         });
@@ -733,7 +762,7 @@ fn footer(ui: &mut Ui, p: &Palette, w: &CaptureWindow, waiting: usize) -> Option
 
 /// A toggle chip for one category in the link list.
 fn chip(ui: &mut Ui, p: &Palette, icon: Icon, color: egui::Color32, label: &str, on: bool) -> egui::Response {
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), egui::FontId::proportional(12.0), p.text);
+    let galley = ui.painter().lay(label.to_owned(), egui::FontId::proportional(12.0), p.text);
     let size = vec2(galley.size().x + 40.0, 28.0);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     let (fill, stroke) = if on {

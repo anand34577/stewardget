@@ -132,6 +132,9 @@ pub fn shareable_settings(config: &Config) -> Result<String, Error> {
     c.api_token = None;
     c.mcp_token = None;
     c.control_token = None;
+    // Another computer that imports them must not pass for this one.
+    c.device_id = String::new();
+    c.peers.clear();
     c.remote_notify = c.remote_notify.without_secrets();
     serde_json::to_string_pretty(&crate::secrets::redact(&c)?).map_err(|e| Error::Io(e.to_string()))
 }
@@ -181,14 +184,29 @@ pub fn export_backup(data_dir: &Path, config: &Config, dest: &Path) -> Result<()
 /// The settings inside a backup zip. Tokens and the local-only fields stay as
 /// they are on this computer when the caller applies them.
 pub fn read_backup_settings(src: &Path) -> Result<Config, Error> {
+    let parse = |text: &str| {
+        let bad = |e| Error::Unsupported(format!("the settings in the backup are unreadable: {e}"));
+        let value: serde_json::Value = serde_json::from_str(text).map_err(bad)?;
+        // Every setting has a default, so any other JSON file would "restore" as
+        // factory settings. Real ones always name the download folder.
+        if value.get("download_dir").is_none() {
+            return Err(Error::Unsupported("that file is not a Downweave backup".into()));
+        }
+        serde_json::from_value(value).map_err(bad)
+    };
+    // "Back up settings" writes the settings alone, as plain JSON.
+    let mut text = String::new();
+    let plain = fs::File::open(src)?.take(4 << 20).read_to_string(&mut text).is_ok();
+    if plain && text.trim_start().starts_with('{') {
+        return parse(&text);
+    }
     let mut zip = zip::ZipArchive::new(io::BufReader::new(fs::File::open(src)?))
         .map_err(|_| Error::Unsupported("that file is not a Downweave backup".into()))?;
     let mut entry =
         zip.by_name("settings.json").map_err(|_| Error::Unsupported("that backup has no settings in it".into()))?;
-    let mut text = String::new();
+    text.clear();
     (&mut entry).take(4 << 20).read_to_string(&mut text)?;
-    serde_json::from_str(&text)
-        .map_err(|e| Error::Unsupported(format!("the settings in the backup are unreadable: {e}")))
+    parse(&text)
 }
 
 #[cfg(test)]
@@ -249,5 +267,9 @@ mod tests {
         assert_eq!(back.connections, 12);
         assert_eq!(back.api_token, None);
         assert!(read_backup_settings(&d.join("history.json")).is_err());
+        // "Back up settings" writes plain JSON; it restores the same way.
+        let json = d.join("settings-only.json");
+        fs::write(&json, shareable_settings(&config).unwrap()).unwrap();
+        assert_eq!(read_backup_settings(&json).unwrap().connections, 12);
     }
 }

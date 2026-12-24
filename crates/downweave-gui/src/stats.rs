@@ -4,10 +4,11 @@ use std::collections::HashMap;
 
 use downweave_core::util::{format_bytes, format_duration, format_speed, format_timestamp, now_unix};
 use downweave_core::{Category, Status};
-use egui::{Align, Layout, Margin, RichText, Ui, vec2};
+use egui::{Align, Layout, Margin, Ui, vec2};
 
 use crate::app::DownweaveApp;
 use crate::icons::Icon;
+use crate::lang::RichText;
 use crate::widgets::{self, part};
 
 impl DownweaveApp {
