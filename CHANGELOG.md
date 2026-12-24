@@ -6,6 +6,8 @@ All notable changes to Downweave (StewardGet before 0.17, Velox before 0.7) are 
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-24
+
 ### Added
 - **Look inside an online ZIP** and download only the files you need.
 - **Carry on elsewhere**: pack an unfinished download into one `.downweave` file and finish it on another computer. Cookies are not packed.
