@@ -6,6 +6,8 @@ All notable changes to Downweave (StewardGet before 0.17, Velox before 0.7) are 
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-25
+
 ### Changed
 - **Downloads from private (incognito) windows go to Downweave too**, when the browser allows the extension there. They appear in the list and history like any other. A switch in the extension's popup leaves them to the browser.
 
