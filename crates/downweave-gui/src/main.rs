@@ -37,6 +37,7 @@ mod toolbox;
 mod tray;
 mod updates;
 mod widgets;
+mod window_state;
 
 use std::time::Duration;
 
@@ -137,12 +138,12 @@ fn main() -> eframe::Result {
             viewport.with_decorations(false)
         };
     }
-    let options = eframe::NativeOptions {
-        // Window size and position are remembered next to the other data.
-        persistence_path: engine.data_dir().map(|d| d.join("window.ron")),
-        viewport,
-        ..Default::default()
-    };
+    // Window size and position are remembered next to the other data.
+    let persistence_path = engine.data_dir().map(|d| d.join("window.ron"));
+    if let Some(path) = &persistence_path {
+        window_state::repair(path);
+    }
+    let options = eframe::NativeOptions { persistence_path, viewport, ..Default::default() };
     eframe::run_native(
         "Downweave",
         options,

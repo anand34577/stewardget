@@ -97,6 +97,11 @@
       <span id="notifyText">Tell me when the browser keeps a download because Downweave didn't answer</span>
       <label class="switch"><input id="notifyKept" type="checkbox" aria-labelledby="notifyText"><span class="slider"></span></label>
     </div>
+    <div class="row">
+      <span id="privateText">Also from private (incognito) windows</span>
+      <label class="switch"><input id="privateWindows" type="checkbox" aria-labelledby="privateText"><span class="slider"></span></label>
+    </div>
+    <p id="privateHint" class="hint" hidden>The browser hides private windows from this extension. To change that, open its details on the browser's extensions page and allow it there.</p>
     <button id="site" class="secondary" hidden></button>
     <button id="all" class="secondary">Download all links on this page…</button>
     <p id="allResult" class="hint" hidden></p>
@@ -124,7 +129,7 @@
       <div class="field" style="flex:2"><label for="token">Token (optional)</label><input id="token" type="password"></div>
     </div>
     <p id="saved" class="hint" role="status">Changes are saved as you make them.</p>
-    <p class="hint">Some downloads always stay in the browser: those from private windows, and those that answer a form, because they can't be asked for twice.</p>
+    <p class="hint">Downloads that answer a form always stay in the browser, because they can't be asked for twice. Downloads from private windows appear in Downweave's list and history like any other.</p>
       </div>
     </details>
     <p class="hint">Point at a video and press its <b>Download</b> button to pick a quality; × hides it for that video. Hold Alt while clicking a link to keep that download in the browser. Right-click any link → “Download with Downweave”, or the page → “Download all links with Downweave…” to pick from a list in Downweave. Selected text offers only the links in it. Expired link? Use “Refresh link” in Downweave, then download the file again here — Downweave resumes where it stopped.</p>

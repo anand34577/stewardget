@@ -66,6 +66,8 @@ pub struct CaptureWindow {
     /// Height of what is under the list of links, as last drawn.
     below: f32,
     focus_pending: bool,
+    /// How many more downloads waited when it was last drawn.
+    waiting: usize,
     /// "Show it" on the download already in the list.
     show_existing: Option<downweave_core::DownloadId>,
     /// "Look inside" a ZIP: list its files in the main window instead.
@@ -107,6 +109,7 @@ impl CaptureWindow {
             height: 0.0,
             below: 170.0,
             focus_pending: true,
+            waiting: 0,
             show_existing: None,
             look_inside: false,
             existing: None,
@@ -230,6 +233,9 @@ impl DownweaveApp {
         let own_bar = self.custom_frame;
         let width = if single { WIDTH } else { 540.0 };
         let waiting: usize = self.inbox.lock_ok().iter().map(Vec::len).sum();
+        // Minimised or behind other windows it would hold up the new one unseen.
+        let more = waiting > w.waiting;
+        w.waiting = waiting;
         let title = if single { "New download" } else { "New downloads" };
         let height = if single { w.height.max(MIN_HEIGHT) } else { LIST_HEIGHT };
         let pos = *w.pos.get_or_insert_with(|| crate::app::screen_spot(ctx, vec2(width, height), 0));
@@ -254,6 +260,10 @@ impl DownweaveApp {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
                     egui::UserAttentionType::Informational,
                 ));
+            }
+            if more && class == egui::ViewportClass::Immediate {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Focus);
             }
             let full = ui.max_rect();
             ui.painter().rect_filled(full, CornerRadius::ZERO, p.card);

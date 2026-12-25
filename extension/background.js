@@ -23,6 +23,9 @@ const DEFAULTS = {
   videoButtonSkipSites: "",
   // Say so when a download stays in the browser because Downweave didn't answer.
   notifyKept: true,
+  // Private windows too. The browser only shows them to the extension once the
+  // user has allowed it there ("Allow in Incognito"), which is the consent.
+  privateWindows: true,
 };
 
 /** Links Alt+clicked in a page (see content.js), kept in the browser for a few seconds. */
@@ -101,11 +104,40 @@ async function ping() {
     showReachable(true);
     if (!r.ok) return { ok: false, status: r.status };
     const body = await r.json().catch(() => ({}));
+    updateSelf(body.version).catch(() => {});
     return { ok: true, version: body.version ?? "" };
   } catch {
     showReachable(false);
     return { ok: false, status: 0 };
   }
+}
+
+/**
+ * The app rewrites the extension's folder when it is updated, but a browser
+ * goes on running the old version, sometimes even after a restart. Loads the
+ * new one, once per app version: a copy kept elsewhere can't change that way.
+ */
+async function updateSelf(appVersion) {
+  if (!appVersion || appVersion === VERSION || busy) return;
+  const { reloadedFor } = await ext.storage.local.get("reloadedFor");
+  if (reloadedFor === appVersion) return;
+  const self = await ext.management?.getSelf?.();
+  if (self?.installType !== "development") return;
+  await ext.storage.local.set({ reloadedFor: appVersion });
+  if (!busy) ext.runtime.reload();
+}
+/** Downloads being handed over right now: no moment to reload. */
+let busy = 0;
+
+/**
+ * The cookie jar a tab or download belongs to. Firefox names it; Chromium
+ * doesn't, and would quietly answer with the normal window's cookies for a
+ * private one, whose jar is always "1" there.
+ */
+function storeOf(source) {
+  if (source?.cookieStoreId) return source.cookieStoreId;
+  if (!source?.incognito) return undefined;
+  return BROWSER === "Firefox" ? "firefox-private" : "1";
 }
 
 /** Cookies for `url`; `storeId` picks a Firefox container (or private) cookie jar. */
@@ -146,6 +178,11 @@ function shortName(item) {
   } catch {
     return "a download";
   }
+}
+
+/** The name to show or note down. What a private window downloads is not written into the browser's storage. */
+function label(item) {
+  return item.incognito ? "a private download" : shortName(item);
 }
 
 /** Sends one download to Downweave. Resolves to the API result, or null if Downweave is unreachable. */
@@ -221,7 +258,7 @@ async function videoFormats(pageUrl, tab) {
     .sort((a, b) => (a.kind === b.kind ? (b.size || 0) - (a.size || 0) : a.kind === "hls" ? -1 : 1));
   const body = {
     url: pageUrl,
-    cookies: await cookieHeader(pageUrl, tab?.cookieStoreId),
+    cookies: await cookieHeader(pageUrl, storeOf(tab)),
     user_agent: navigator.userAgent,
     referrer: tab?.url && tab.url !== pageUrl ? tab.url : null,
   };
@@ -245,7 +282,7 @@ async function videoFormats(pageUrl, tab) {
 }
 
 /** Downloads one format from a `videoFormats` answer. */
-async function videoDownload(token, index) {
+async function videoDownload(token, index, tab) {
   const s = await settings();
   try {
     const r = await fetch(apiUrl(s, "media/download"), {
@@ -256,7 +293,7 @@ async function videoDownload(token, index) {
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) return { ok: false, error: data.error || describeFailure(r.status) };
-    note(true, `Sent ${data.title || "a video"} to Downweave`);
+    note(true, `Sent ${tab?.incognito ? "a private download" : data.title || "a video"} to Downweave`);
     return { ok: true };
   } catch {
     return { ok: false, error: describeFailure(0) };
@@ -302,7 +339,7 @@ async function sendAllLinks(tab, selection = null) {
     } catch {
       continue;
     }
-    if (!cookies.has(origin)) cookies.set(origin, await cookieHeader(url, tab.cookieStoreId));
+    if (!cookies.has(origin)) cookies.set(origin, await cookieHeader(url, storeOf(tab)));
     items.push({ url, referrer: tab.url || null, user_agent: navigator.userAgent, cookies: cookies.get(origin) });
   }
   try {
@@ -360,8 +397,7 @@ function extensionOf(name) {
 /** Why this download stays in the browser, in words for the popup, or "" when it doesn't. */
 function keepReason(item, s) {
   if (!s.enabled) return "capturing is switched off";
-  // Private windows stay private: those downloads remain in the browser.
-  if (item.incognito) return "it came from a private window";
+  if (item.incognito && !s.privateWindows) return "you keep private windows' downloads in the browser";
   const url = item.finalUrl || item.url;
   if (!/^https?:/i.test(url)) return "the page made the file itself, so there is no link to it"; // blob:, data:
   if (s.minSizeKb > 0 && item.totalBytes > 0 && item.totalBytes < s.minSizeKb * 1024) return "it is below your size limit";
@@ -538,6 +574,16 @@ const handled = new Set();
 
 /** Sends a browser download to Downweave. Resolves to whether Downweave took it. */
 async function handOver(item) {
+  busy++;
+  try {
+    return await sendItem(item);
+  } finally {
+    // Time to drop or resume the browser's copy.
+    setTimeout(() => busy--, 3000);
+  }
+}
+
+async function sendItem(item) {
   // The link as clicked, not where it redirected to: signed redirects
   // (GitHub releases, S3, CDNs) expire within minutes, which would break a
   // long or resumed download. Downweave falls back to the final address when
@@ -551,14 +597,14 @@ async function handOver(item) {
     fileName: item.filename,
     size: item.totalBytes > 0 ? item.totalBytes : item.fileSize,
     referrer: item.referrer,
-    storeId: item.cookieStoreId, // Firefox containers; undefined in Chromium
+    storeId: storeOf(item),
   });
   if (result) {
     setBadge(result.action === "refreshed" ? "↻" : "✓");
-    note(true, `Sent ${shortName(item)} to Downweave`);
+    note(true, `Sent ${label(item)} to Downweave`);
   } else {
     setBadge("!");
-    note(false, `${lastFailure}; the browser kept ${shortName(item)}`);
+    note(false, `${lastFailure}; the browser kept ${label(item)}`);
     remember(item.id, lastFailure);
   }
   return Boolean(result);
@@ -601,10 +647,11 @@ function remember(id, reason, final = false) {
 /** Unfinished downloads of the browser, newest first, for the popup. */
 async function browserDownloads() {
   const items = await ext.downloads.search({ orderBy: ["-startTime"], limit: 60 });
+  const { privateWindows } = await settings();
   await keptQueue;
   const kept = session ? ((await session.get("kept").catch(() => ({}))).kept ?? {}) : {};
   return items
-    .filter((d) => d.state !== "complete" && d.error !== "USER_CANCELED" && !d.incognito)
+    .filter((d) => d.state !== "complete" && d.error !== "USER_CANCELED" && (privateWindows || !d.incognito))
     .slice(0, 12)
     .map((d) => {
       const url = d.finalUrl || d.url;
@@ -689,7 +736,7 @@ async function notifyKept(item) {
     type: "basic",
     iconUrl: ext.runtime.getURL("icons/icon128.png"),
     title: "The browser is downloading this file",
-    message: `${shortName(now)}\n${lastFailure}.`,
+    message: `${label(now)}\n${lastFailure}.`,
   };
   // Firefox has no buttons on notifications; a click on it does the same.
   if (BROWSER !== "Firefox") options.buttons = [{ title: "Move to Downweave" }];
@@ -715,17 +762,17 @@ ext.notifications?.onButtonClicked?.addListener(moveFromNotification);
 /** Whether this download should go to Downweave at all. */
 async function wanted(item) {
   if (handled.has(item.id)) return false;
+  // Claimed before the first wait: on a busy computer both listeners get here at once.
+  handled.add(item.id);
   const s = await settings();
   if (item.state !== "in_progress") return false;
   const form = wasPosted(item.finalUrl || item.url);
   const why = keepReason(item, s) || (form && "it answers a form, which can't be repeated");
   if (why) {
-    handled.add(item.id);
     remember(item.id, why[0].toUpperCase() + why.slice(1), form);
-    note(true, `Kept ${shortName(item)} in the browser: ${why}`);
+    note(true, `Kept ${label(item)} in the browser: ${why}`);
     return false;
   }
-  handled.add(item.id);
   return true;
 }
 
@@ -846,9 +893,10 @@ ext.contextMenus.onClicked.addListener(async (info, tab) => {
   }
   const url = info.linkUrl || info.srcUrl;
   if (!url) return;
-  const result = await sendToDownweave({ url, referrer: info.pageUrl || tab?.url, storeId: tab?.cookieStoreId });
+  const result = await sendToDownweave({ url, referrer: info.pageUrl || tab?.url, storeId: storeOf(tab) });
   setBadge(result ? "✓" : "!");
-  note(Boolean(result), result ? `Sent ${url.split("/").pop() || "a link"} to Downweave` : lastFailure);
+  const name = tab?.incognito ? "a private download" : url.split("/").pop() || "a link";
+  note(Boolean(result), result ? `Sent ${name} to Downweave` : lastFailure);
 });
 
 /** Asks Downweave to bring its window forward. Resolves to whether it did. */
@@ -874,7 +922,7 @@ ext.runtime.onMessage.addListener((msg, sender, reply) => {
     return true;
   }
   if (msg?.type === "video-download" && typeof msg.token === "string" && Number.isInteger(msg.index)) {
-    videoDownload(msg.token, msg.index).then(reply);
+    videoDownload(msg.token, msg.index, sender.tab).then(reply);
     return true;
   }
   if (msg?.type === "bypass" && typeof msg.url === "string") {
@@ -907,9 +955,10 @@ ext.runtime.onMessage.addListener((msg, sender, reply) => {
         url: msg.url,
         fileName: mediaName(entry, tab),
         referrer: tab?.url,
-        storeId: tab?.cookieStoreId,
+        storeId: storeOf(tab),
       });
-      note(Boolean(result), result ? `Sent ${mediaName(entry, tab)} to Downweave` : lastFailure);
+      const name = tab?.incognito ? "a private download" : mediaName(entry, tab);
+      note(Boolean(result), result ? `Sent ${name} to Downweave` : lastFailure);
       reply({ ok: Boolean(result), error: result ? undefined : lastFailure });
     });
     return true;
