@@ -91,6 +91,6 @@ impl Stats {
 
     pub fn success_rate(&self) -> Option<f64> {
         let total = self.completed + self.failed;
-        (total > 0).then(|| self.completed as f64 / total as f64)
+        (total > 0).then_some(self.completed as f64 / total as f64)
     }
 }
