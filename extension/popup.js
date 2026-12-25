@@ -9,6 +9,7 @@ const DEFAULTS = {
   videoButton: true,
   videoButtonSkipSites: "",
   notifyKept: true,
+  privateWindows: true,
 };
 const ALL_SITES = { origins: ["<all_urls>"] };
 const $ = (id) => document.getElementById(id);
@@ -24,6 +25,8 @@ async function load() {
   $("videoButton").checked = s.videoButton;
   $("videoButtonSkipSites").value = s.videoButtonSkipSites;
   $("notifyKept").checked = s.notifyKept;
+  $("privateWindows").checked = s.privateWindows;
+  $("privateHint").hidden = (await ext.extension?.isAllowedIncognitoAccess?.()) !== false;
   $("version").textContent = `v${ext.runtime.getManifest().version}`;
   await showSiteButton();
   await showMoves();
@@ -192,6 +195,7 @@ async function save() {
     videoButton: $("videoButton").checked,
     videoButtonSkipSites: $("videoButtonSkipSites").value,
     notifyKept: $("notifyKept").checked,
+    privateWindows: $("privateWindows").checked,
   });
   $("saved").textContent = "Saved ✓";
   setTimeout(() => ($("saved").textContent = "Changes are saved as you make them."), 1200);
@@ -271,6 +275,7 @@ $("all").addEventListener("click", async () => {
 $("enabled").addEventListener("change", save);
 $("videoButton").addEventListener("change", save);
 $("notifyKept").addEventListener("change", save);
+$("privateWindows").addEventListener("change", save);
 $("moveAll").addEventListener("click", async () => {
   $("moveAll").disabled = true;
   const r = await ext.runtime.sendMessage({ type: "move" }).catch(() => null);

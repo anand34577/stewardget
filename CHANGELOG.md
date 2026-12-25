@@ -6,6 +6,19 @@ All notable changes to Downweave (StewardGet before 0.17, Velox before 0.7) are 
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-25
+
+### Changed
+- **Downloads from private (incognito) windows go to Downweave too**, when the browser allows the extension there. They appear in the list and history like any other. A switch in the extension's popup leaves them to the browser.
+
+### Fixed
+- **The window no longer opens tiny in a corner of the screen.** Its size was also saved while it was minimised or in the tray. A size saved that way is dropped at the next start.
+- **A new download is no longer held up unseen** when the New download window is minimised: the window comes back up.
+- The window comes back to the main screen when the screen it was on has been unplugged.
+- From this version on, the browser extension loads its new version by itself after Downweave is updated (Chrome, Edge and other Chromium browsers). Reload it once on the extensions page to get this version.
+- A browser download is no longer added twice when the computer is busy.
+- Links and videos sent from a private window use that window's cookies, not those of the normal one.
+
 ## [0.18.0] - 2026-12-24
 
 ### Added

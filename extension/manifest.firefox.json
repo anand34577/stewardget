@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Downweave Download Manager",
   "short_name": "Downweave",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "description": "Send browser downloads to Downweave: segmented, resumable, fast. Includes expired-link recapture. No tracking.",
   "icons": {
     "16": "icons/icon16.png",

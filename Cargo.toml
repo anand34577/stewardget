@@ -5,7 +5,7 @@ default-members = ["crates/downweave-core", "crates/downweave-cli", "crates/down
 exclude = ["vendor"]
 
 [workspace.package]
-version = "0.18.0"
+version = "0.18.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/anand34577/downweave"

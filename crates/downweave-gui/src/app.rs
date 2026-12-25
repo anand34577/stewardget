@@ -250,6 +250,9 @@ pub struct DownweaveApp {
     had_work: bool,
     /// The window has been checked against the screen's work area.
     fitted: bool,
+    /// The window was just brought up: its screen may be gone since it was put away.
+    maybe_lost: bool,
+    window_state: crate::window_state::WindowState,
     /// The appearance currently applied, to notice changes (e.g. OS theme).
     applied_look: Option<(Palette, f32)>,
     /// The zoom last seen, to notice Ctrl + and Ctrl −.
@@ -423,6 +426,8 @@ impl DownweaveApp {
             custom_frame,
             had_work: false,
             fitted: false,
+            maybe_lost: false,
+            window_state: crate::window_state::WindowState::new(cc.storage),
             applied_look: None,
             seen_zoom: 1.0,
             last_status,
@@ -2399,8 +2404,9 @@ mod windows_hwnd {
 
 /// Shrinks and moves the window so it fits the screen's work area: the
 /// default (or remembered) size can be taller than a laptop screen minus the
-/// taskbar, which hid the status bar. Returns `true` once the check is done.
-fn fit_to_work_area(ctx: &egui::Context) -> bool {
+/// taskbar, which hid the status bar. With `only_lost`, a window that is on
+/// some screen stays as the user left it. Returns `true` once the check is done.
+fn fit_to_work_area(ctx: &egui::Context, only_lost: bool) -> bool {
     let (outer, inner, maximized, ppp) = ctx.input(|i| {
         let v = i.viewport();
         (v.outer_rect, v.inner_rect, v.maximized.unwrap_or(false), v.native_pixels_per_point)
@@ -2409,8 +2415,17 @@ fn fit_to_work_area(ctx: &egui::Context) -> bool {
     if maximized {
         return true;
     }
-    // Only the primary screen's work area is known; a window on another screen is left alone.
-    let Some(work) = work_area(ppp).filter(|w| w.contains(outer.center())) else { return true };
+    // Still where Windows parks minimised windows: look again once it is back.
+    if outer.left() * ppp < -30000.0 {
+        return false;
+    }
+    // Only the primary screen's work area is known; a window on another screen is left alone,
+    // unless that screen has been unplugged.
+    let lost = all_screens(ppp).is_some_and(|all| !all.contains(outer.center()));
+    if only_lost && !lost {
+        return true;
+    }
+    let Some(work) = work_area(ppp).filter(|w| lost || w.contains(outer.center())) else { return true };
     let margin = 8.0;
     let max_h = work.height() - 2.0 * margin;
     let max_w = work.width() - 2.0 * margin;
@@ -2441,6 +2456,24 @@ fn work_area(ppp: f32) -> Option<egui::Rect> {
             egui::pos2(r.right as f32 / ppp, r.bottom as f32 / ppp),
         )
     })
+}
+
+/// The rectangle around all connected screens, in points.
+#[cfg(windows)]
+fn all_screens(ppp: f32) -> Option<egui::Rect> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    };
+    // SAFETY: plain Win32 calls without pointers.
+    let metric = |index| unsafe { GetSystemMetrics(index) } as f32 / ppp;
+    let size = vec2(metric(SM_CXVIRTUALSCREEN), metric(SM_CYVIRTUALSCREEN));
+    (size.x > 0.0 && size.y > 0.0)
+        .then(|| egui::Rect::from_min_size(egui::pos2(metric(SM_XVIRTUALSCREEN), metric(SM_YVIRTUALSCREEN)), size))
+}
+
+#[cfg(not(windows))]
+fn all_screens(_ppp: f32) -> Option<egui::Rect> {
+    None
 }
 
 #[cfg(not(windows))]
@@ -2594,6 +2627,7 @@ impl DownweaveApp {
     /// Restores and focuses the main window, from the tray or the taskbar.
     pub(crate) fn show_window(&mut self, ctx: &egui::Context) {
         self.hidden = false;
+        self.maybe_lost = true;
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -2764,7 +2798,9 @@ impl eframe::App for DownweaveApp {
             }
         }
         if !self.fitted && !self.hidden && !minimized {
-            self.fitted = fit_to_work_area(ctx);
+            self.fitted = fit_to_work_area(ctx, false);
+        } else if self.maybe_lost && !self.hidden && !minimized {
+            self.maybe_lost = !fit_to_work_area(ctx, true);
         }
         if self.show_requested.swap(false, Ordering::SeqCst) {
             self.show_window(ctx);
@@ -2808,6 +2844,10 @@ impl eframe::App for DownweaveApp {
             (false, true) => 5000,
         };
         ctx.request_repaint_after(Duration::from_millis(wait));
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.window_state.save(storage);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

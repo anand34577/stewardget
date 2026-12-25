@@ -20,7 +20,9 @@ step.
   so the button can't be there. A moved download starts again from the beginning.
 - **Start Downweave** in the popup opens the app when it is closed. The browser asks
   first. It works when Downweave was installed with its installer.
-- Leaves downloads from private (incognito) windows to the browser.
+- Takes downloads from private (incognito) windows too, once you allow the extension there
+  (*Details › Allow in Incognito*). They are listed in Downweave like any other. A switch in
+  the popup leaves them to the browser.
 - **Alt+click** a link to keep that one download in the browser.
 - Powers **Refresh link**: when Downweave is waiting for a fresh link, the next
   matching download you start is attached to the partial file and resumes.
@@ -48,7 +50,7 @@ Firefox.
 
 - Files that answer a form and can't be asked for a second time.
 - Files the page makes itself, such as an exported picture.
-- Private windows, Alt+click, and what your filters exclude.
+- Alt+click, what your filters exclude, and private windows unless the extension is allowed there.
 
 ## Settings (toolbar popup)
 
@@ -56,6 +58,7 @@ Firefox.
 |---|---|
 | Capture browser downloads | Master switch |
 | Tell me when the browser keeps a download | Notification when Downweave didn't answer |
+| Also from private windows | On by default; works once the browser allows the extension there |
 | Leave files smaller than | Small files stay in the browser |
 | Never capture these extensions | e.g. `pdf, jpg` |
 | Never capture on these sites | e.g. `mybank.com` (covers subdomains); the popup has a one-click button for the current site |
